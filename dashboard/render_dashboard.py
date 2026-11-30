@@ -8,6 +8,8 @@ import hashlib
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from usage_snapshot import load_saved
+from usage_pricing import PRICING
 
 D = Path(__file__).resolve().parent
 
@@ -83,6 +85,8 @@ def render(tasks_path, workflows_path, output, workspace_path=None):
     for task in data['tasks']:
         task['main_status'] = main_status(task)
     workflows, workflow_scope = load_workflows(workflows_path)
+    data['usage'] = load_saved(Path(workspace_path).resolve() if workspace_path else tasks_path.parent)
+    data['usage_pricing'] = PRICING
     data['workflow_scope'] = workflow_scope
     for w in workflows:
         if w.get('builtin') and w['id'].rsplit('-',1)[-1] not in DEFAULT_IDS:

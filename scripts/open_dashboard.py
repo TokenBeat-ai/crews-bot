@@ -12,7 +12,11 @@ if __name__ == '__main__':
     state = json.loads((root / 'installation.json').read_text(encoding='utf-8'))
     workspace = root / 'workspace'
     serve = Path(state['current']) / 'dashboard' / 'serve.py'
-    os.execv(sys.executable, [sys.executable, str(serve), '--port', str(a.port),
-                              '--tasks', str(workspace / 'tasks.json'),
-                              '--workflows', str(workspace / 'workflows.json'),
-                              '--dashboard', str(workspace / 'dashboard.html')])
+    command = [sys.executable, str(serve), '--port', str(a.port),
+               '--tasks', str(workspace / 'tasks.json'),
+               '--workflows', str(workspace / 'workflows.json'),
+               '--dashboard', str(workspace / 'dashboard.html')]
+    allowlist = workspace / 'usage-allowlist.json'
+    if allowlist.is_file():
+        command.extend(['--usage-allowlist', str(allowlist)])
+    os.execv(sys.executable, command)

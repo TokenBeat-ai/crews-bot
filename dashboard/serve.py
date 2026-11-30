@@ -6,6 +6,7 @@ import re
 import os, hashlib, secrets, tempfile
 from datetime import datetime, timezone
 from render_dashboard import render
+from usage_snapshot import refresh_selected
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -40,6 +41,10 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     raise ValueError('Your agent verifies and records completion. The dashboard only supports removing tasks from view.')
                 data['updated_at'] = now
+            usage_result={'enabled':False,'updated':0,'failed':0}
+            allowlist=getattr(self.server,'usage_allowlist',None)
+            if self.path=='/refresh' and allowlist:
+                usage_result=refresh_selected(source.parent,allowlist,tasks_path=source)
             with tempfile.TemporaryDirectory(dir=source.parent) as temp:
                 staged = Path(temp)/'tasks.json'; staged.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n')
                 page = Path(temp)/'dashboard.html'
@@ -50,7 +55,7 @@ class Handler(BaseHTTPRequestHandler):
                     os.replace(staged,source)
                 os.replace(page,self.server.dashboard_path)
             self.server.dashboard_path.with_suffix('.error.json').unlink(missing_ok=True)
-            self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(b'{"ok":true}')
+            self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps({'ok':True,'usage':usage_result}).encode())
         except Exception as e:
             self.send_response(409); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps({'error':str(e)},ensure_ascii=False).encode())
         finally:
@@ -115,12 +120,14 @@ if __name__ == '__main__':
     parser.add_argument('--dashboard', type=Path, default=D / 'dashboard.html')
     parser.add_argument('--tasks', type=Path)
     parser.add_argument('--workflows', type=Path)
+    parser.add_argument('--usage-allowlist',type=Path,help='Explicit approved Chat configuration for collection on Refresh dashboard')
     args = parser.parse_args()
     server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
     server.token = secrets.token_urlsafe(32)
     server.tasks_path = args.tasks.resolve() if args.tasks else None
     server.workflows_path = args.workflows.resolve() if args.workflows else None
     server.dashboard_path = args.dashboard.resolve()
+    server.usage_allowlist = args.usage_allowlist.resolve() if args.usage_allowlist else None
     if server.tasks_path and server.workflows_path and not server.dashboard_path.is_file():
         render(server.tasks_path, server.workflows_path, server.dashboard_path)
     print(f'Open http://127.0.0.1:{args.port}/dashboard.html', flush=True)

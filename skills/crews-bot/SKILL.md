@@ -5,6 +5,14 @@ description: Start the Crews Bot coordinator, load saved workflows and tasks, an
 
 # Crews Bot
 
+## Local startup chat naming
+
+When starting the coordinator in a chat, automatically name the current chat `YYYYMMDD-Crews Bot` using the user's local startup date (Asia/Hong_Kong unless the user specifies otherwise), for example `20261126-Crews Bot`. Use the host's thread-title tool, targeting only the current chat; no additional confirmation is needed. Preserve an existing title in this format when resuming the same coordinator chat so its original startup date stays visible. A user-specified title takes precedence. If the host cannot rename chats, report that limitation without claiming success. This naming rule applies to coordinator startup, not requests that only discuss or edit the skill.
+
+## Execution chat naming
+
+Before creating an execution chat, check existing host chats, active task records and available batch records for the user's local date. Allocate an unused daily matter ID `TYYYYMMDD-NN` and name the chat `TYYYYMMDD-NN-Work-category-Specific-task`. Use the registered local coordinator's work categories when present; read its naming/category rules before dispatch. The workflow ID is not the matter ID. Reuse the matter ID across dates and multiple chats for the same matter, distinguishing execution chats by the concrete task suffix. Keep this convention separate from the coordinator startup title above. Pass the complete title to the host creation tool, verify the resulting title, and record the same matter ID in the dashboard and hand-off. Preserve existing unrelated chat titles.
+
 A bare invocation of this skill is a request to start: load the coordinator and saved workspace, open the dashboard, and show the available next actions. Do not ask the user to type a startup command or repeat their intent. Skill selection in an unsent composer is controlled by the host; these instructions apply when the invocation is sent. If the accompanying request only discusses or edits the skill, address that request without unnecessarily starting the coordinator.
 
 Run `python3 <this skill directory>/scripts/start.py`. The adjacent `installation.json` remembers the registered installation; do not guess a default directory or reinstall on each invocation. If registration is missing, explain that `scripts/install_skill.py --root <existing installation>` from the repository completes installation; preserve existing data.
