@@ -1,12 +1,12 @@
 # Crews Bot
 
-**Work with your agent. Keep track of tasks and reuse your workflows.**
+**Your dashboard for managing multiple agent tasks.**
 
 When work is spread across agent conversations, it is easy to lose track of progress, next steps and outputs. Crews Bot gives your agent a method for arranging and checking work, a local dashboard that shows every task in one place, and a simple format for saving methods you want to reuse.
 
 <!-- DEMO VIDEO: add the 60–90 second demo here (link or embedded GIF). -->
 
-![Task dashboard with fictional sample data](docs/images/dashboard-overview.png)
+![Task dashboard with fictional sample data](docs/images/dashboard-overview.jpg)
 
 *Screenshots use fictional sample data.*
 
@@ -16,6 +16,7 @@ When work is spread across agent conversations, it is easy to lose track of prog
 |---|---|
 | Coordinator method | Tells your agent how to take a goal, confirm parameters, arrange execution, verify outputs and report back |
 | Dashboard | A local web page showing each task's status, next step and outputs. It reads saved records; it never runs work |
+| Token Usage | Task-level token details, models, estimated costs and usage charts |
 | Workflow format | One file per reusable method: inputs, steps, outputs, acceptance. Describe or import your own |
 | Sample workflow | *Three-step plan*, with fictional materials, so you can try the full loop in a few minutes |
 | Installer | Installs fixed versions, keeps your data separate, updates and rolls back |
@@ -44,7 +45,7 @@ After installation, select **Crews Bot** in a new Codex chat to start or return 
 
 ## Try it
 
-![The three getting-started options](docs/images/getting-started.png)
+![The three getting-started options](docs/images/getting-started.jpg)
 
 - **Try a sample task: Three-step plan** — your agent drafts a plan from a fictional brief, asks you to review it, pauses, and continues "the next day". No messages are sent and no paid services are used.
 - **Describe a workflow** — tell your agent a method you repeat; it structures and saves it.
@@ -52,7 +53,21 @@ After installation, select **Crews Bot** in a new Codex chat to start or return 
 
 To run a saved workflow, choose **Prepare to run**, edit the prompt if needed, copy it and send it to your agent. Copying does not start anything.
 
-![Preparing a prompt for a saved workflow](docs/images/workflow-prompt.png)
+![Preparing a prompt for a saved workflow](docs/images/workflow-prompt.jpg)
+
+## Token Usage
+
+See token usage alongside your tasks. **Details** shows input, cached input, non-cached input and output tokens, the model used, and estimated token cost.
+
+![Token usage details with fictional sample data](docs/images/token-usage-details.jpg)
+
+Switch to **Statistics** to see totals and charts grouped by task or task type. Choose tokens or estimated cost to compare usage.
+
+![Token usage statistics with fictional sample data](docs/images/token-usage-statistics.jpg)
+
+With local Codex usage collection configured, **Refresh dashboard** also reads the latest usage for linked tasks and saves it locally. It does not call a model or consume tokens. Tasks with missing usage remain visible with an explanation.
+
+Costs are estimates based on standard API rates, not subscription charges. See the [dashboard guide](dashboard/README.md) for setup and supported data.
 
 ## What it is not
 
