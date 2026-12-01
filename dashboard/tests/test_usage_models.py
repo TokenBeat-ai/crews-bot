@@ -49,6 +49,8 @@ assert.ok(estimateFor({...snapshot,models:['gpt-6-astra','gpt-6.2-sol']}).reason
 assert.ok(estimateFor({...snapshot,models:['unknown-model']}).reason);
 assert.ok(estimateFor({...snapshot,model_complete:false}).reason);
 assert.ok(estimateFor({...snapshot,warnings:['discontinuity']}).reason);
+assert.equal(estimateFor({...snapshot,warnings:['discontinuity'],cost_basis:'current_cumulative'}).total,4.4);
+assert.ok(estimateFor({...snapshot,warnings:['discontinuity'],cost_basis:'current_cumulative',model_complete:false}).reason);
 assert.ok(estimateFor({...snapshot,usage:{}}).reason);
 const tasks=[{id:'A',title:'Same name',thread_id:'c',execution_provider:'codex',work_type:'Research'},{id:'B',title:'Same name',thread_id:'d',execution_provider:'codex',work_type:'Build'}];
 let saved={chats:{c:{task_ids:['A'],snapshot},d:{task_ids:['B'],snapshot}}};
@@ -61,9 +63,25 @@ console.log('Pricing, model fallback, shared grouping, same-name tasks and missi
 '''
   result=subprocess.run(['node','-e',js],capture_output=True,text=True)
   self.assertEqual(result.returncode,0,result.stderr)
+ def test_reset_cannot_claim_verified_cost_basis(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp).resolve(); path=root/'log.jsonl'
+   rows=[{'type':'session_meta','payload':{'id':C,'cli_version':V}}, {'type':'turn_context','payload':{'model':'gpt-6-astra'}}]
+   for total in [120,60]:
+    rows.append({'timestamp':'2026-11-30T00:00:00Z','type':'event_msg','payload':{'type':'token_count','info':{'total_token_usage':{'input_tokens':total-20,'cached_input_tokens':0,'output_tokens':20,'total_tokens':total,'reasoning_output_tokens':0}}}})
+   path.write_text(''.join(json.dumps(r)+'\n' for r in rows))
+   s=u.capture(path,root,C,V)
+   self.assertNotIn('cost_basis',s);self.assertFalse(s['model_complete'])
+ def test_verified_current_basis_and_invalid_claim(self):
+  s=self.capture(['gpt-6-astra'])
+  self.assertEqual(s['cost_basis'],'current_cumulative')
+  data={'schema_version':1,'workspace_id':'a'*20,'chats':{C:{'provider':'codex','task_ids':['A'],'snapshot':s,'last_attempt_at':u.now(),'error':None}}}
+  s['warnings'].append('discontinuity');u.validate(data)
+  s['model_complete']=False
+  with self.assertRaises(u.UsageError):u.validate(data)
  def test_legacy_and_model_schema_validation(self):
   s=self.capture(['gpt-6-astra']);data={'schema_version':1,'workspace_id':'a'*20,'chats':{C:{'provider':'codex','task_ids':['A'],'snapshot':s,'last_attempt_at':u.now(),'error':None}}}
-  u.validate(data);s.pop('models');s.pop('model_complete');u.validate(data)
+  u.validate(data);s.pop('models');s.pop('model_complete');s.pop('cost_basis',None);u.validate(data)
   s['models']=['<script>'];s['model_complete']=True
   with self.assertRaises(u.UsageError):u.validate(data)
 if __name__=='__main__':unittest.main()

@@ -10,7 +10,7 @@ Choose Prepare to run to use an existing method. Workflow names, descriptions, c
 Try a sample task: Three-step plan, describe a workflow, or import a workflow. Saving a method does not start a task. Edit the prefilled prompt, copy it, and send it to your agent. Edits apply only to this request.
 
 ## Language
-The interface uses English. Replies and deliverables follow the user's language; English prompts do not require English output. Personal tasks and workflows are not translated or overwritten.
+The interface uses English. The built-in Three-step plan sample uses English for replies, task records, review notes and deliverables as well. Other work follows the user's requested language. Existing personal tasks and workflows are not translated or overwritten.
 
 ## Token Usage
 Details shows saved token counts, models used and standard API rate estimates. Statistics groups available values by task or task type. Missing values are excluded from the corresponding total and percentage; valid zero values remain zero. Multiple tasks linked to the same Chat do not multiply its usage.

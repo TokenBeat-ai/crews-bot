@@ -47,7 +47,7 @@ After installation, select **Crews Bot** in a new Codex chat to start or return 
 
 ![The three getting-started options](docs/images/getting-started.jpg)
 
-- **Try a sample task: Three-step plan** — your agent drafts a plan from a fictional brief, asks you to review it, pauses, and continues "the next day". No messages are sent and no paid services are used.
+- **Try a sample task: Three-step plan** — your coordinator delegates a fictional plan to a separate Chat when supported and authorized, brings it back for review, and offers continuation now or later. Finish by finding the result and usage on the Dashboard. The sample uses English throughout. No invitations are sent or extra paid services used; normal host/model usage may apply.
 - **Describe a workflow** — tell your agent a method you repeat; it structures and saves it.
 - **Import workflow** — add a method you already have.
 

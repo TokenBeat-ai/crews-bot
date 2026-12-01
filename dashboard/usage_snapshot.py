@@ -57,7 +57,7 @@ def capture(path, root, chat, version):
         if not stat.S_ISREG(before.st_mode): raise UsageError('path_denied')
         if before.st_size>MAX_BYTES: raise UsageError('too_large')
         meta=False; latest=None; warnings=['task_scope_unknown','overlap_unknown']; offset=0
-        active_model=None; models=set(); model_complete=True
+        active_model=None; models=set(); model_complete=True; cumulative_continuous=True
         while True:
             line=f.readline(MAX_BYTES+1)
             if not line:break
@@ -91,7 +91,7 @@ def capture(path, root, chat, version):
             else:model_complete=False
             if len(models)>32:raise UsageError('unsupported')
             if latest and any(numeric[k] is not None and latest['usage'][k] is not None and numeric[k]<latest['usage'][k] for k in FIELDS):
-                model_complete=False
+                model_complete=False; cumulative_continuous=False
             latest={'usage':numeric,'source_at':x['timestamp'],'models':sorted(models),'model_complete':model_complete}
             if u.get('cache_write_input_tokens') is not None:warnings.append('cache_write_uninterpreted')
         after=os.fstat(f.fileno())
@@ -99,6 +99,10 @@ def capture(path, root, chat, version):
     if not meta:raise UsageError('identity')
     if latest is None:raise UsageError('missing_usage')
     if normalize(latest['usage'])['status']=='partial':warnings.append('missing_components')
+    # Estimate the current verified cumulative vector, not a historical interval.
+    # A prior source-change warning does not invalidate this freshly checked basis.
+    if cumulative_continuous and model_complete and normalize(latest['usage'])['status']=='complete':
+        latest['cost_basis']='current_cumulative'
     latest.update(profile=PROFILE,version=version,source_id=hashlib.sha256(f'{path}:{before.st_dev}:{before.st_ino}'.encode()).hexdigest(),captured_at=now(),warnings=sorted(set(warnings)))
     return latest
 
@@ -113,7 +117,8 @@ def validate(data, workspace=None):
         s=row['snapshot']
         if s is None:continue
         required={'usage','source_at','profile','version','source_id','captured_at','warnings'}
-        if not required<=set(s) or not set(s)<=required|{'models','model_complete'} or s['profile']!=PROFILE or s['version'] not in VERSIONS or not re.fullmatch('[0-9a-f]{64}',s['source_id']):raise UsageError('invalid_snapshot')
+        if not required<=set(s) or not set(s)<=required|{'models','model_complete','cost_basis'} or s['profile']!=PROFILE or s['version'] not in VERSIONS or not re.fullmatch('[0-9a-f]{64}',s['source_id']):raise UsageError('invalid_snapshot')
+        if 'cost_basis' in s and (s['cost_basis']!='current_cumulative' or not s.get('model_complete') or normalize(s['usage'])['status']!='complete'):raise UsageError('invalid_snapshot')
         if 'models' in s or 'model_complete' in s:
             models=s.get('models')
             if not isinstance(models,list) or len(models)>32 or any(not isinstance(m,str) or not re.fullmatch(r'[a-z0-9][a-z0-9._-]{0,99}',m) for m in models) or len(set(models))!=len(models) or type(s.get('model_complete')) is not bool:raise UsageError('invalid_snapshot')

@@ -3,7 +3,7 @@
     "id": "WF-SAMPLE-001",
     "name": "Sample: Three-step plan",
     "category": "Sample",
-    "purpose": "Try the full loop with fictional materials: draft a plan, review it, and continue the next day.",
+    "purpose": "Try the full loop with fictional materials: delegate a plan, review it, continue now or later, and view the result and usage.",
     "path": "../workflows/sample-three-step-plan/README.md",
     "builtin": true,
     "is_example": true,

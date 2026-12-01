@@ -146,13 +146,14 @@ window.addEventListener('resize',resizePrompt);
 function openInstructions(title,stage,description,prompt,route='#run'){
  rememberStart();el('start-detail').hidden=false;el('run-title').textContent=title;el('run-stage').textContent=stage;el('run-description').textContent=description;
  el('start-instruction').textContent='1. Copy the prompt below. 2. Paste it into '+destination()+' and send it. The task has not started until you send it.';
- el('start-prompt').value='Use the user’s language for replies and deliverables. An English interface does not require English output. Preserve existing task and workflow names and content.\n\n'+prompt;el('copy-status').textContent='';activeRunRoute=route;location.hash=route;switchPage();resizePrompt();el('run-title').scrollIntoView({block:'start'});
+ const sampleRun=route==='#run?mode=demo'||route==='#run?workflow=WF-SAMPLE-001';
+ el('start-prompt').value=(sampleRun?'Use English for this sample: replies, task records, review notes and deliverables. Keep all Dashboard interface text in English. Preserve unrelated existing user content.':'Keep all Dashboard interface text in English. Use the user’s language for replies and deliverables unless another language is requested. Preserve existing task and workflow names and content.')+'\n\n'+prompt;el('copy-status').textContent='';activeRunRoute=route;location.hash=route;switchPage();resizePrompt();el('run-title').scrollIntoView({block:'start'});
 }
 function prepareStart(mode){
  const choices={
  import:['Import workflow','Save method · Task not started','Save the method and check requirements before deciding when to run it.','I want to import a workflow. Read the installed workflow-authoring rules, check for duplicates, and use the already approved scope. Save the method and register it in the workflow list. Report what was saved, what was checked, missing requirements and trial results. Provide a link to the new workflow and its preparation page. Do not start business execution automatically. My method file or path:'],
  describe:['Create workflow','Define method · Task not started','Describe the method you want to reuse. Your agent will help structure it.','I want to describe and create a workflow. Read the installed workflow-authoring rules and check for duplicates. Organize the goal, inputs, steps and outputs without asking again for information already provided. Save and register the method within the approved scope, check its requirements, and provide a link to the new workflow and its preparation page. Saving a method does not mean the task is complete. The method I want to reuse:'],
- demo:['Try a sample task: Three-step plan','Prepare sample task · Not started','Run a sample workflow with fictional materials to produce a three-step plan.','I choose the sample task: Three-step plan. Read the installed workflows/sample-three-step-plan/README.md and follow it with its fictional materials. Reuse confirmed goals, output location and permissions. Arrange execution according to the host capabilities and record the real task link. Label the task and output as samples, verify the output before recording completion, and do not send invitations or use paid services.']
+ demo:['Try a sample task: Three-step plan','Prepare sample task · Not started','Arrange work here, follow it in a separate Chat, review the result, then find the task and usage on the Dashboard.','I choose the sample task: Three-step plan. Read the installed workflows/sample-three-step-plan/README.md and follow it with its fictional materials. Reuse confirmed goals, output location and permissions. Use one separate execution Chat when supported and authorized, and record its real link. Return here for review, offer Continue now or Continue later, and verify the saved output before recording completion. Then guide me to this task and its usage on the existing Dashboard; explain missing usage honestly. Follow the workflow for permissions and fallbacks. Do not send invitations or use extra paid services.']
  };openInstructions(...choices[mode],'#run?mode='+mode);
 }
 el('choose-import').onclick=()=>prepareStart('import');el('choose-describe').onclick=()=>prepareStart('describe');el('choose-demo').onclick=()=>prepareStart('demo');
@@ -210,7 +211,7 @@ function estimateFor(snapshot){
  if(models.length!==1)return {reason:'Usage spans multiple models; cost breakdown is unavailable.'};
  const rate=priceCatalog.models[models[0]];
  if(!rate)return {reason:'No API price available for this model.'};
- if(snapshot.warnings?.includes('discontinuity'))return {reason:'Usage was reset; cost is unavailable.'};
+ if(snapshot.warnings?.includes('discontinuity')&&snapshot.cost_basis!=='current_cumulative')return {reason:'Usage was reset; cost is unavailable.'};
  const u=snapshot.usage;
  if(!u||!['input_tokens','cached_input_tokens','output_tokens'].every(k=>Number.isSafeInteger(u[k])&&u[k]>=0)||u.cached_input_tokens>u.input_tokens)return {reason:'Some token values are missing.'};
  const parts={input:(u.input_tokens-u.cached_input_tokens)*rate.input/1e6,cache:u.cached_input_tokens*rate.cache/1e6,output:u.output_tokens*rate.output/1e6};

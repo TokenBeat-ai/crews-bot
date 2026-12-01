@@ -24,3 +24,7 @@ If a future version changes the format of `tasks.json` or `workflows.json`, the 
 ## Installs without installation.json
 
 If you copied or cloned the repository and used it directly, there is nothing to update in place. Create a managed install in a new folder, then point it at your existing data: copy your `tasks.json`, `workflows.json` and workflow files into the new `workspace/`. Keep the old folder until you have checked the result.
+
+### Usage snapshot compatibility
+
+The current collector may save an optional `cost_basis` field in `workspace/usage.snapshot.json` after validating a cumulative source. Earlier collectors reject that newer snapshot format. Before updating, keep a local backup of the usage snapshot as well as the installation state. If rolling back to an earlier collector, restore its compatible snapshot backup; do not remove validation guards or change task records. A historical source-change warning is retained, while a freshly validated current cumulative vector can be estimated without reconstructing historical costs.
