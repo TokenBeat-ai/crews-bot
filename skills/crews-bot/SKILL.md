@@ -26,7 +26,7 @@ For a simple startup request, show existing active tasks and available workflows
 On a later invocation, run the same launcher: read current saved state, do not recreate the workspace. For update requests, read the current release's UPGRADE.md; honor the user's transport choice and existing local adapter. Never overwrite workspace or unrelated skills. Separate task chats depend on the host's actual capabilities.
 
 
-## Grok Bot executor (experimental)
+## Grok Bot executor
 
 Codex remains the coordinator and default executor. Only dispatch to Grok Bot when the user explicitly selects it. Read `dashboard/GROK-CLI.md` from the current release returned by the launcher. Use `grok_cli.py` for account authorization, actual Bot lookup, registered-task submission and result retrieval; do not start a Routine or callback service for this route.
 

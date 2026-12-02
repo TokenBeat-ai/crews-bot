@@ -2,7 +2,7 @@
 
 Tested platform: macOS. Windows and Linux account/runtime behavior have not been validated.
 
-This small, experimental client connects directly to the private Grok Bot backend. It does not use desktop clicks, a Routine, a public callback or a community CLI binary. Protocol compatibility is not guaranteed by the vendor. Use one local trusted coordinator and an authorized account.
+This client connects directly to the private Grok Bot backend. It does not use desktop clicks, a Routine, a public callback or a community CLI binary. Protocol compatibility is not guaranteed by the vendor. Use one local trusted coordinator and an authorized account.
 
 ## Connect once
 

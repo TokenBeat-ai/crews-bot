@@ -50,7 +50,7 @@ To uninstall only the entry, remove the managed `crews-bot` folder from the sele
 
 ## Optional Grok Bot executor
 
-After installing, follow [Grok Bot CLI setup](dashboard/GROK-CLI.md) from the current release directory using your existing workspace. You need your own Grok Bot account access; complete browser authorization once, then list Bots before dispatching. This experimental adapter is tested on macOS and uses an undocumented protocol. No public webhook or inbound Internet service is required. Keep `.grok/` credentials private; do not include them in shared workspace backups.
+After installing, follow [Grok Bot CLI setup](dashboard/GROK-CLI.md) from the current release directory using your existing workspace. You need your own Grok Bot account access; complete browser authorization once, then list Bots before dispatching. This adapter is tested on macOS and uses an undocumented protocol. No public webhook or inbound Internet service is required. Keep `.grok/` credentials private; do not include them in shared workspace backups.
 
 ## Costs
 

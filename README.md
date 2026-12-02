@@ -16,7 +16,7 @@ When work is spread across agent conversations, it is easy to lose track of prog
 |---|---|
 | Coordinator method | Tells your agent how to take a goal, confirm parameters, arrange execution, verify outputs and report back |
 | Dashboard | A local web page showing task status, next steps and outputs, with on-demand retrieval for connected Grok tasks |
-| Grok Bot executor (experimental) | Codex coordinates; an explicitly selected Grok Bot executes. Send tasks and retrieve matching results and attachments through the local CLI |
+| Grok Bot executor | Codex coordinates; an explicitly selected Grok Bot executes. Send tasks and retrieve matching results and attachments through the local CLI |
 | Token Usage | Task-level token details, models, estimated costs and usage charts |
 | Workflow format | One file per reusable method: inputs, steps, outputs, acceptance. Describe or import your own |
 | Sample workflow | *Three-step plan*, with fictional materials, so you can try the full loop in a few minutes |
@@ -56,7 +56,7 @@ To run a saved workflow, choose **Prepare to run**, edit the prompt if needed, c
 
 ![Preparing a prompt for a saved workflow](docs/images/workflow-prompt.jpg)
 
-## Grok Bot support (experimental)
+## Grok Bot support
 
 Keep Codex as your coordinator and choose Grok Bot for a task: **“Assign this task to Grok Bot.”** After you connect your account, the coordinator lists your Bots, sends the task to the selected Bot, and records it in the same Dashboard as your Codex tasks.
 
