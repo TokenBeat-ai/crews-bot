@@ -48,6 +48,10 @@ Re-running registration for the same root refreshes packaged skill files. A loca
 
 To uninstall only the entry, remove the managed `crews-bot` folder from the selected skills directory after checking for personal edits. Keep the installation/workspace to preserve tasks and workflows. This does not stop a running dashboard or remove other skills.
 
+## Optional Grok Bot executor
+
+After installing, follow [Grok Bot CLI setup](dashboard/GROK-CLI.md) from the current release directory using your existing workspace. You need your own Grok Bot account access; complete browser authorization once, then list Bots before dispatching. This experimental adapter is tested on macOS and uses an undocumented protocol. No public webhook or inbound Internet service is required. Keep `.grok/` credentials private; do not include them in shared workspace backups.
+
 ## Costs
 
 Crews Bot is free. Your agent host, model usage and any external tools you connect are billed by their providers. The sample workflow uses no paid services beyond your agent's own model usage.

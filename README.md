@@ -15,7 +15,8 @@ When work is spread across agent conversations, it is easy to lose track of prog
 | Part | What it does |
 |---|---|
 | Coordinator method | Tells your agent how to take a goal, confirm parameters, arrange execution, verify outputs and report back |
-| Dashboard | A local web page showing each task's status, next step and outputs. It reads saved records; it never runs work |
+| Dashboard | A local web page showing task status, next steps and outputs, with on-demand retrieval for connected Grok tasks |
+| Grok Bot executor (experimental) | Codex coordinates; an explicitly selected Grok Bot executes. Send tasks and retrieve matching results and attachments through the local CLI |
 | Token Usage | Task-level token details, models, estimated costs and usage charts |
 | Workflow format | One file per reusable method: inputs, steps, outputs, acceptance. Describe or import your own |
 | Sample workflow | *Three-step plan*, with fictional materials, so you can try the full loop in a few minutes |
@@ -55,6 +56,14 @@ To run a saved workflow, choose **Prepare to run**, edit the prompt if needed, c
 
 ![Preparing a prompt for a saved workflow](docs/images/workflow-prompt.jpg)
 
+## Grok Bot support (experimental)
+
+Keep Codex as your coordinator and choose Grok Bot for a task: **“Assign this task to Grok Bot.”** After you connect your account, the coordinator lists your Bots, sends the task to the selected Bot, and records it in the same Dashboard as your Codex tasks.
+
+Click **Refresh dashboard** to retrieve matching replies and attachments. The coordinator reviews the results before marking the task complete. Grok task-level tokens, model and cost are currently unavailable.
+
+This direct CLI integration uses an undocumented backend protocol and has been tested on macOS. Some historical or asynchronous deliveries need an explicitly verified association. See [Grok Bot setup and supported behavior](dashboard/GROK-CLI.md).
+
 ## Token Usage
 
 See token usage alongside your tasks. **Details** shows input, cached input, non-cached input and output tokens, the model used, and estimated token cost.
@@ -72,7 +81,7 @@ Costs are estimates based on standard API rates, not subscription charges. See t
 ## What it is not
 
 - Not an autonomous background agent. Your host runs the work; the dashboard shows saved records and refreshes only when you ask.
-- Not a hosted service. Everything stays on your machine.
+- Not a hosted dashboard service. Task records and downloaded outputs are stored on your machine.
 - Not a workflow library yet. This release ships one sample workflow; more will be added over time.
 
 ## Documentation

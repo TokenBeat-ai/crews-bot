@@ -15,7 +15,7 @@ To render without serving, use `render_dashboard.py` (same arguments, `--output`
 ## Behavior
 
 - **One status per task.** Internal statuses map to what users see: `running` → In progress; `review`, `blocked`, `waiting` → Pending; `waiting` with `has_started: false` and no `started_at` → Not started; `done` → Completed; `unknown` → Needs verification; `cancelled` → Cancelled. Review, missing input or external waits go into the next step, not into extra statuses.
-- **Refresh** re-reads saved records. It does not poll tasks or call a model.
+- **Refresh** retrieves matching results for registered direct Grok tasks when connected, runs configured Codex local usage collection, then renders saved records. It never sends a new task or calls a model. Ordinary browser reload only displays the saved page.
 - **Remove from dashboard** deletes the task record from view (a backup is written next to `tasks.json`). It does not stop work or delete outputs. The dashboard cannot mark tasks complete; the coordinator does that after verifying outputs.
 - **Getting started** opens automatically for an empty workspace the first time. The choice is remembered per workspace in the browser.
 - **Prepare to run** builds a prompt for an existing workflow. The user copies it and sends it; nothing runs until then.

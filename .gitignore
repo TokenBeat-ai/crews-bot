@@ -8,3 +8,6 @@ __pycache__/
 
 /workspace/
 /dist/
+
+# Local Grok account credentials and pending login state
+.grok/

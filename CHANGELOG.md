@@ -2,6 +2,13 @@
 
 Versions use dates: `YYYY.MM.DD.N`.
 
+## 2026.12.02.1
+
+- Experimental Grok Bot executor support under a Codex coordinator: independent account login, Bot lookup, registered-task dispatch, and on-demand result/attachment retrieval through Dashboard Refresh.
+- Separate delivery from local acceptance; preserve message reservations, artifact versions and explicit historical delivery associations.
+- Keep existing Codex token usage collection. Grok task-level token/model/cost data remains unavailable.
+- Document remote data flow, local credential storage and private-protocol limits.
+
 ## Unreleased
 
 - Route the English Three-step plan sample through a separate execution Chat when supported and authorized, with coordinator review and continuation now or later.

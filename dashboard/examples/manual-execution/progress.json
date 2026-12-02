@@ -1,0 +1,8 @@
+{
+  "target_task": "DEMO-GROK",
+  "receipt": {
+    "task_id": "DEMO-GROK", "attempt_id": "A1", "dispatch_id": "DEMO-D1",
+    "provider": "grok_bot", "agent_id": "grok-manual", "event_id": "DEMO-E1",
+    "phase": "started", "observed_at": "2026-11-30T10:00:00Z", "source": "manual_user"
+  }
+}

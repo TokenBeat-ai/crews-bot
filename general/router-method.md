@@ -74,7 +74,7 @@ python3 dashboard/publish_snapshot.py --tasks <workspace>/tasks.json --workflows
 - Record real verification times, not page render times.
 - Use `unknown` when the status is uncertain rather than guessing.
 - Completion is recorded by the coordinator after verifying outputs (`status: done`, `verified_at`, `evidence`). The dashboard can only remove a task from view; removal does not stop work or delete outputs.
-- Refreshing the dashboard reloads saved records. It does not check live progress.
+- Refresh retrieves progress for explicitly registered direct Grok tasks when connected, then reloads saved records. Other tasks retain their existing collection behavior.
 
 Field definitions are in the [dashboard guide](../dashboard/README.md).
 
@@ -94,3 +94,14 @@ When the user describes or imports a method, follow [workflow authoring](workflo
 ## 9. Workflow list versus active list
 
 The workflow list registers reusable methods (ID, name, purpose, file). The active list registers current work. Dates, batch numbers and one-off details never go into workflow names.
+
+
+## Direct Grok Bot execution
+
+Codex is the coordinator and default executor. Dispatch to Grok Bot only when the user explicitly selects it. Use [the direct CLI](../dashboard/GROK-CLI.md) to authorize the account, list actual Bots, send the registered bounded task and retrieve its results. Do not substitute client clicking, a user copy/paste handoff, or a Routine when this direct route is configured.
+
+Use the exact Bot UUID returned by the account. Register the task through execution_records.py, inspect the revision, then send through grok_cli.py. The CLI persists a message reservation before networking. Never retry an uncertain send: query the saved message with result. Only registered direct tasks are queried by Dashboard Refresh; unregistered Grok work and older UI/Webhook tasks are not automatically discovered or migrated.
+
+Dashboard Refresh retrieves direct Grok progress and files on demand, then renders saved records and preserves existing Codex usage refresh. Browser reload and the snapshot watcher only display saved data. Remote success and downloaded files require coordinator review before local acceptance. Missing results remain missing; changed files need new review. Keep real session identifiers empty when unavailable and use the recorded turn ID only for the matching execution.
+
+The earlier Routine and callback routes remain available for already-configured tasks under DIRECT-GROK.md and GROK-RESULTS.md. New explicit Grok assignments should use GROK-CLI.md. Do not configure public callbacks for the direct CLI.

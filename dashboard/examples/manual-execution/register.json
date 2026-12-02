@@ -1,0 +1,20 @@
+{
+  "task_id": "DEMO-GROK",
+  "attempt_id": "A1",
+  "dispatch_id": "DEMO-D1",
+  "provider": "grok_bot",
+  "agent_id": "grok-manual",
+  "display_name": "Grok research executor",
+  "title": "Sort fictional values",
+  "goal": "Sort the integers 3, 1, 2 ascending",
+  "input_version": "fictional-values-v1",
+  "acceptance": "A text file contains 1,2,3 and the task, attempt and dispatch IDs",
+  "authorization": "Only these fictional values. No browsing, external actions, purchases or connected apps.",
+  "output_instructions": "Return a text attachment and the task, attempt and dispatch IDs",
+  "method": "Sort ascending, preserve duplicates. Report completion without claiming human acceptance.",
+  "executor_url": "https://x.ai/bot",
+  "locator": "Bot and session identity unknown; record the actual identity after manual lookup",
+  "bot_id": null,
+  "session_id": null,
+  "run_id": null
+}

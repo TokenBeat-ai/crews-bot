@@ -7,6 +7,7 @@ import os, hashlib, secrets, tempfile
 from datetime import datetime, timezone
 from render_dashboard import render
 from usage_snapshot import refresh_selected
+from execution_records import file_bytes, digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -27,6 +28,10 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get('Content-Length','0'))
             if length > 10000: raise ValueError('Request too large')
             body = json.loads(self.rfile.read(length) or '{}')
+            grok_result={'enabled':False,'results':[]}
+            if self.path=='/refresh':
+                from grok_cli import refresh_registered
+                grok_result=refresh_registered(self.server.tasks_path.parent)
             fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY); os.close(fd); acquired = True
             source = self.server.tasks_path
             raw = source.read_bytes(); data = json.loads(raw)
@@ -37,6 +42,8 @@ class Handler(BaseHTTPRequestHandler):
                 task = matches[0]; action = body.get('action')
                 now = datetime.now(timezone.utc).isoformat()
                 if action == 'remove':
+                    if task.get('execution'):
+                        data.setdefault('archived_tasks', []).append(task)
                     data['tasks'] = [t for t in data['tasks'] if t['id'] != task['id']]
                 else:
                     raise ValueError('Your agent verifies and records completion. The dashboard only supports removing tasks from view.')
@@ -55,7 +62,7 @@ class Handler(BaseHTTPRequestHandler):
                     os.replace(staged,source)
                 os.replace(page,self.server.dashboard_path)
             self.server.dashboard_path.with_suffix('.error.json').unlink(missing_ok=True)
-            self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps({'ok':True,'usage':usage_result}).encode())
+            self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps({'ok':True,'usage':usage_result,'grok':grok_result}).encode())
         except Exception as e:
             self.send_response(409); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps({'error':str(e)},ensure_ascii=False).encode())
         finally:
@@ -69,6 +76,17 @@ class Handler(BaseHTTPRequestHandler):
                 data = json.loads(re.search(r'<script type="application/json" id="data">(.*?)</script>', content, re.S).group(1))
                 task_id = parse_qs(urlsplit(self.path).query).get('id', [''])[0]
                 task = next(t for t in data['tasks'] if t['id'] == task_id)
+                if task.get('execution_view'):
+                    index = int(parse_qs(urlsplit(self.path).query).get('index', ['0'])[0])
+                    if index < 0: raise ValueError('Invalid artifact')
+                    manifest = task['execution_view']['artifacts'][index]
+                    payload = file_bytes(self.server.tasks_path.parent, manifest['path'])
+                    if digest(payload) != manifest['sha256']: raise ValueError('Artifact changed')
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/octet-stream')
+                    self.send_header('Content-Disposition', 'attachment; filename="'+Path(manifest['path']).name+'"')
+                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self.end_headers(); self.wfile.write(payload); return
                 path = Path(task['artifact'])
                 if not path.is_absolute(): path = self.server.dashboard_path.parent / path
                 if path.suffix.lower() not in {'.md', '.txt'}: raise ValueError('unsupported preview')

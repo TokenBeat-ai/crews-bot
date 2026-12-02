@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from usage_snapshot import load_saved
 from usage_pricing import PRICING
+from grok_usage import load as load_grok_usage
+from execution_records import display as execution_display
 
 D = Path(__file__).resolve().parent
 
@@ -81,12 +83,14 @@ def render(tasks_path, workflows_path, output, workspace_path=None):
         assert task['status'] in {'running', 'waiting', 'blocked', 'review', 'done', 'unknown', 'cancelled'}, 'invalid status'
         for key in ['id', 'title', 'next', 'verified_at', 'evidence']:
             assert isinstance(task.get(key), str), key
+    data['tasks'] = [execution_display(t, Path(workspace_path).resolve() if workspace_path else tasks_path.parent) if 'execution' in t else t for t in data['tasks']]
     data['workspace_id'] = hashlib.sha256(str(Path(workspace_path).resolve() if workspace_path else tasks_path.parent).encode()).hexdigest()[:20]
     for task in data['tasks']:
         task['main_status'] = main_status(task)
     workflows, workflow_scope = load_workflows(workflows_path)
     data['usage'] = load_saved(Path(workspace_path).resolve() if workspace_path else tasks_path.parent)
     data['usage_pricing'] = PRICING
+    data['grok_usage'] = load_grok_usage(Path(workspace_path).resolve() if workspace_path else tasks_path.parent)
     data['workflow_scope'] = workflow_scope
     for w in workflows:
         if w.get('builtin') and w['id'].rsplit('-',1)[-1] not in DEFAULT_IDS:

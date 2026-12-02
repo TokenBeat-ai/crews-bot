@@ -24,3 +24,12 @@ Open the returned `url` in the host's side panel if available, otherwise provide
 For a simple startup request, show existing active tasks and available workflows and wait for the user's choice. If the user already supplied a concrete authorized task, continue it without asking them to restate it. Use English by default when the invocation contains no language preference or surrounding conversation. Otherwise reply in the user’s language; never translate stored task or workflow names. Loading itself starts no business work. The host Agent executes tasks; the dashboard is not an Agent runtime.
 
 On a later invocation, run the same launcher: read current saved state, do not recreate the workspace. For update requests, read the current release's UPGRADE.md; honor the user's transport choice and existing local adapter. Never overwrite workspace or unrelated skills. Separate task chats depend on the host's actual capabilities.
+
+
+## Grok Bot executor (experimental)
+
+Codex remains the coordinator and default executor. Only dispatch to Grok Bot when the user explicitly selects it. Read `dashboard/GROK-CLI.md` from the current release returned by the launcher. Use `grok_cli.py` for account authorization, actual Bot lookup, registered-task submission and result retrieval; do not start a Routine or callback service for this route.
+
+Register the bounded task using `execution_records.py`, inspect its current revision, then send once to the verified Bot UUID. Preserve the saved message reservation. If a submission is uncertain, query that message instead of resending. Refresh retrieves only registered and explicitly associated task results; it does not discover all work in the account. Historical or asynchronous deliveries require verified associations.
+
+Keep Codex local usage refresh intact. Remote replies and downloaded attachments require local review before acceptance. Report unavailable Grok task-level usage honestly. Earlier Routine/callback tasks retain their own documented route; never silently migrate or resend them.
