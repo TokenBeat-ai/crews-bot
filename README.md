@@ -1,16 +1,16 @@
 # Crews Bot
 
-**Manage Codex, Grok Bot and Claude Code tasks in one dashboard.**
+**Your dashboard for managing multiple agent tasks.**
 
 When work is spread across agent conversations, it is easy to lose track of progress, next steps and outputs. Crews Bot gives your agent a method for arranging and checking work, a local dashboard that shows every task in one place, and a simple format for saving methods you want to reuse.
 
-<!-- DEMO VIDEO: add the 60–90 second demo here (link or embedded GIF). -->
+Supports **Codex, Grok Bot and Claude Code** tasks, with Codex as the coordinator.
 
-![Crews Bot supports Codex, Grok Bot and Claude Code tasks](docs/images/crews-bot-social-preview.jpg)
+<!-- DEMO VIDEO: add the 60–90 second demo here (link or embedded GIF). -->
 
 ![Task dashboard with fictional sample data](docs/images/dashboard-overview.jpg)
 
-*Screenshots use fictional sample data. The social preview is a simplified illustration of the task panel.*
+*Screenshots use fictional sample data.*
 
 ## What you get
 
