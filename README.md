@@ -4,7 +4,7 @@
 
 When work is spread across agent conversations, it is easy to lose track of progress, next steps and outputs. Crews Bot gives your agent a method for arranging and checking work, a local dashboard that shows every task in one place, and a simple format for saving methods you want to reuse.
 
-Supports **Codex, Grok Bot and Claude Code** tasks, with Codex as the coordinator.
+Supports **Codex, Grok Bot and Claude Code** tasks.
 
 <!-- DEMO VIDEO: add the 60–90 second demo here (link or embedded GIF). -->
 
