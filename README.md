@@ -59,22 +59,6 @@ To run a saved workflow, choose **Prepare to run**, edit the prompt if needed, c
 
 ![Preparing a prompt for a saved workflow](docs/images/workflow-prompt.jpg)
 
-## Grok Bot support
-
-Keep Codex as your coordinator and choose Grok Bot for a task: **“Assign this task to Grok Bot.”** After you connect your account, the coordinator lists your Bots, sends the task to the selected Bot, and records it in the same Dashboard as your Codex tasks.
-
-Click **Refresh dashboard** to retrieve matching replies and attachments. The coordinator reviews the results before marking the task complete. Grok task-level tokens, model and cost are currently unavailable.
-
-This direct CLI integration uses an undocumented backend protocol and has been tested on macOS. Some historical or asynchronous deliveries need an explicitly verified association. See [Grok Bot setup and supported behavior](dashboard/GROK-CLI.md).
-
-## Claude Code support
-
-Keep Codex as your coordinator and say **“Assign this task to Claude Code.”** Crews Bot registers the task, starts a native background session and returns control to the coordinator. Multiple tasks can run in their own directories; there is no fixed two-task limit.
-
-On macOS, dispatch requests a separate Terminal attached to that task. Native permission decisions stay in Claude Code. Ask the coordinator for progress or results, or click **Refresh dashboard**, to retrieve the registered session's status and saved outputs without sending the task again. Continue through the coordinator after reviewing and accepting the previous output.
-
-Use your existing Claude Code account/model route and complete native trust setup for the dedicated task workspace. Tested CLI versions are **2.1.335 and 2.1.336**; other versions fail the compatibility check. Model/provider compatibility and tool permissions still apply. Dashboard replies, automatic messages into an ended coordinator chat, and guaranteed foreground Terminal visibility are not included. See [Claude Code setup and supported behavior](dashboard/CLAUDE-CLI.md).
-
 ## Token Usage
 
 See token usage alongside your tasks. **Details** shows input, cached input, non-cached input and output tokens, the model used, and estimated token cost.
@@ -101,7 +85,8 @@ Costs are estimates based on standard API rates, not subscription charges or pro
 
 - [Install](INSTALL.md) · [Update and roll back](UPGRADE.md) · [Host support](docs/hosts.md)
 - [Getting started (for your agent)](general/getting-started.md) · [Coordinator method](general/router-method.md) · [Workflow authoring](general/workflow-authoring.md)
-- [Dashboard](dashboard/README.md) · [Terminology](general/terminology.md) · [Changelog](CHANGELOG.md)
+- [Dashboard](dashboard/README.md) · [Grok Bot guide](dashboard/GROK-CLI.md) · [Claude Code guide](dashboard/CLAUDE-CLI.md)
+- [Terminology](general/terminology.md) · [Changelog](CHANGELOG.md)
 
 ## Contributing and license
 
