@@ -11,3 +11,10 @@ __pycache__/
 
 # Local Grok account credentials and pending login state
 .grok/
+
+# Private Claude runtime settings, usage and terminal launchers
+.claude/
+.claude-terminal/
+claude-runtime.json
+claude-usage.json
+claude-usage.lock

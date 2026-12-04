@@ -29,9 +29,12 @@ class Handler(BaseHTTPRequestHandler):
             if length > 10000: raise ValueError('Request too large')
             body = json.loads(self.rfile.read(length) or '{}')
             grok_result={'enabled':False,'results':[]}
+            claude_result={'enabled':False,'results':[]}
             if self.path=='/refresh':
                 from grok_cli import refresh_registered
                 grok_result=refresh_registered(self.server.tasks_path.parent)
+                from claude_cli import refresh_registered as refresh_claude
+                claude_result=refresh_claude(self.server.tasks_path.parent)
             fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY); os.close(fd); acquired = True
             source = self.server.tasks_path
             raw = source.read_bytes(); data = json.loads(raw)
@@ -62,7 +65,7 @@ class Handler(BaseHTTPRequestHandler):
                     os.replace(staged,source)
                 os.replace(page,self.server.dashboard_path)
             self.server.dashboard_path.with_suffix('.error.json').unlink(missing_ok=True)
-            self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps({'ok':True,'usage':usage_result,'grok':grok_result}).encode())
+            self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps({'ok':True,'usage':usage_result,'grok':grok_result,'claude':claude_result}).encode())
         except Exception as e:
             self.send_response(409); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps({'error':str(e)},ensure_ascii=False).encode())
         finally:
@@ -79,7 +82,11 @@ class Handler(BaseHTTPRequestHandler):
                 if task.get('execution_view'):
                     index = int(parse_qs(urlsplit(self.path).query).get('index', ['0'])[0])
                     if index < 0: raise ValueError('Invalid artifact')
-                    manifest = task['execution_view']['artifacts'][index]
+                    requested_attempt = parse_qs(urlsplit(self.path).query).get('attempt', [None])[0]
+                    manifests = task['execution_view']['artifacts']
+                    if requested_attempt:
+                        manifests = next(x['artifacts'] for x in task['execution_view'].get('artifact_history', []) if x['attempt_id'] == requested_attempt)
+                    manifest = manifests[index]
                     payload = file_bytes(self.server.tasks_path.parent, manifest['path'])
                     if digest(payload) != manifest['sha256']: raise ValueError('Artifact changed')
                     self.send_response(200)

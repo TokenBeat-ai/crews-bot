@@ -105,3 +105,40 @@ Use the exact Bot UUID returned by the account. Register the task through execut
 Dashboard Refresh retrieves direct Grok progress and files on demand, then renders saved records and preserves existing Codex usage refresh. Browser reload and the snapshot watcher only display saved data. Remote success and downloaded files require coordinator review before local acceptance. Missing results remain missing; changed files need new review. Keep real session identifiers empty when unavailable and use the recorded turn ID only for the matching execution.
 
 The earlier Routine and callback routes remain available for already-configured tasks under DIRECT-GROK.md and GROK-RESULTS.md. New explicit Grok assignments should use GROK-CLI.md. Do not configure public callbacks for the direct CLI.
+
+## Direct Claude Code execution
+
+When the user explicitly selects Claude Code, use [CLAUDE-CLI.md](../dashboard/CLAUDE-CLI.md)
+from a release that contains that adapter. Do not silently substitute Codex or Grok.
+Register/launch through claude_cli.py with an explicit task identity, dedicated
+execution directory, authorization and acceptance. Multiple independent tasks
+can run in the native background runtime without a fixed two-task cap. On macOS each new dispatch requests a visible Terminal attached to its saved job. Keep each writable directory and conversation owned by one Task.
+Refresh observes only registered Claude sessions; verify and accept actual results
+before continuing the same Task with a new attempt. Preserve native session copies
+and previous artifacts. Unknown dispatches must be reconciled, never resent.
+Native permissions may require attaching in a terminal. This route does not enable
+Dashboard replies or automatically install a candidate into a user's daily workspace.
+
+### Claude dispatch receipt and coordinator availability
+
+Reload the installed route on every explicit Claude assignment, including in an already-running coordinator chat. Do not select the generic Claude review/exec skill or raw print-mode subprocess. claude_cli.py run registers and publishes the task before launching native work, then returns a dispatch receipt. End the coordinator turn with the Task ID, Dashboard location and session attach command; do not wait, repeatedly inspect transcripts, summarize progress or review deliverables unless the user explicitly requested monitoring. This keeps the coordinator available for unrelated assignments. Use context_files for authorized local workflow/input files; they remain private execution metadata. A visible terminal, when supported, attaches to the saved native job and must never redispatch it.
+
+### Persistent Claude task workspace
+
+For ordinary Claude assignments, omit cwd in the adapter request. The adapter allocates <workspace-parent>/claude-tasks/<task-id> and reuses a saved task directory for continuation. Never create a new execution directory underneath the current Codex chat. Trust the dedicated parent through native Claude once during initial setup; reuse that saved trust across chats and ordinary task subdirectories. Do not repeat setup when trust already exists, edit trust flags, or disable permissions. An explicitly requested existing project can use cwd and may require its own trust. Directory trust does not preapprove every tool action.
+
+### Visible Claude Terminal on dispatch
+
+The adapter now requests a macOS Terminal for the exact saved native job by default, after binding it and before returning. Do not additionally open another terminal when the receipt reports open_requested_not_verified. That receipt means the OS accepted the open request, not that window visibility was verified. Never claim visible success without observation. If unsupported or opening fails, explicitly report it and provide the saved attach command; do not redispatch. Native permissions remain enabled; the user approves or denies them in the attached session. Refresh reports a permission wait explicitly and never opens windows. End the coordinator turn immediately after dispatch. visible_terminal=false is only for an explicit headless request.
+
+### Scoped tool permissions and gateway compatibility
+
+The adapter pre-approves Read only for explicit context_files and Edit only for explicit output_files. For an authorized workflow, the coordinator can provide authorized_write_files (absolute exact output files), authorized_web_domains (explicit public domain names), and authorized_web_search=true. These fields carry the user's existing task authorization; do not expand them beyond that scope. Prefer Read/Glob/Grep and Write/Edit to shell pipelines. No broad Bash, filesystem wildcard or bypass permission is added. Other operations still use native manual approval.
+
+A private workspace/claude-runtime.json with {"gateway_compatibility":true} disables tool search and experimental API beta fields for managed new sessions using the current account and provider. It does not change credentials or models. The same option can be set per request. A failed existing session is not silently resumed or cleared: record its failure, preserve its materials, and plan an explicit recovery. A fresh-tool probe passing does not prove that an old transcript containing rejected tool blocks can resume.
+
+### Coordinator receipt and result retrieval
+
+The run receipt explicitly reports execution_status, started_confirmed, session_id and observed_at. Terminal visibility is separate. If execution_status is running, tell the user execution is confirmed; never say you cannot know whether Claude started merely because the terminal window cannot be inspected. If waiting_for_permission, report the required native-session decision. Unknown must stay unknown; query the same Task ID without resending.
+
+When the user asks for progress or results, immediately run the returned status_command (claude_cli.py result --task with the registered workspace). It observes the exact session and returns final_response and verified local delivery_artifacts directly to the calling coordinator when available. Read the returned delivery, then report it in the coordinator chat with actual output links and review status. Do not send the user to Dashboard or Terminal just to obtain a result the adapter can return. This query never dispatches or opens a window. Do not wait to completion in the initial dispatch turn unless the user requested it. An ended host chat cannot receive automatic messages through this CLI; no host wake-up or push callback is claimed.

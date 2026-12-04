@@ -17,7 +17,7 @@ Until support for a host is finished, any agent that can read and write local fi
 
 ## Executors are separate from coordinator hosts
 
-Codex can coordinate work performed by Codex or an explicitly selected **Grok Bot executor**. Grok Bot execution uses the direct CLI, not Grok Build as a coordinator host. The host table above is unchanged. Account authorization, result association and workflow dependencies still apply; see [Grok Bot support](../dashboard/GROK-CLI.md).
+Codex can coordinate work performed by Codex, an explicitly selected **Grok Bot executor**, or a **Claude Code CLI executor**. Grok Bot execution uses the direct CLI, not Grok Build as a coordinator host. The host table above is unchanged. Account authorization, result association and workflow dependencies still apply; see [Grok Bot support](../dashboard/GROK-CLI.md) and [Claude Code support](../dashboard/CLAUDE-CLI.md). Claude Code executor support does not imply Claude Code coordinator-host support.
 
 ## Capabilities and manual fallbacks
 

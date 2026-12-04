@@ -112,6 +112,18 @@ def project(task):
         task['evidence']='Direct Grok Bot; '+a['phase']
         if a['phase'] in {'sending','unknown'}:task['next']='Refresh to reconcile the existing message. Do not resend.'
         elif a['phase'] in {'sent','started'}:task['next']='Refresh dashboard to retrieve Grok progress and results.'
+    if a.get('claude'):
+        c=a['claude'];state=c.get('state','unresolved')
+        task['evidence']='Native Claude Code; '+state+'; last observed '+c.get('observed_at','not yet observed')
+        if c.get('error'): task['next']=c['error']
+        elif a['phase'] in {'sending','unknown'}: task['next']='Reconcile the saved Claude dispatch. Do not resend.'
+        elif a['phase']=='started': task['next']='Refresh to observe this registered Claude session.'
+        elif a['phase']=='blocked': task['next']=('Waiting for your permission in the Claude Terminal. Review and approve or deny there; do not resend.' if c.get('waiting_reason')=='permission' else 'Native session '+state+'. Open the recorded session to resolve permissions or inspect failure.')
+        elif a['phase'] in {'reported_complete','review'}: task['next']='Review the saved Claude result and accept this artifact version.'
+        if c.get('terminal')=='foreground_failed_use_dock':
+            task['next']+=' Terminal was requested but could not be brought forward. Select Terminal in the Dock.'
+        if c.get('terminal') in {'open_failed_use_attach_command','unsupported_use_attach_command'}:
+            task['next']+=' Terminal could not be opened. Use Copy terminal command in task details.'
     task['verified_at']=a.get('accepted_at','')
 
 
@@ -127,7 +139,7 @@ def verify_files(root,a):
 def register(data,p):
     tid=identity(p['task_id']); aid=identity(p['attempt_id']); dispatch=identity(p['dispatch_id'])
     provider=p['provider']
-    if provider not in {'grok_bot','codex'}: raise ValueError('Unsupported provider')
+    if provider not in {'grok_bot','codex','claude_code'}: raise ValueError('Unsupported provider')
     task=next((t for t in data['tasks'] if t['id']==tid),None)
     if task and 'execution' not in task: raise ValueError('Existing legacy task: use a new explicit task identity')
     for t in data['tasks']+data.get('archived_tasks',[]):
@@ -287,6 +299,7 @@ def display(task,root):
     t['execution_view']={'coordinator':'Codex','executor':a['display_name'],'provider':a['provider'],'phase':a['phase'],
         'transport':a.get('transport'),'result_transport':a.get('result_transport'),'locator':a['locator'],'bot_id':a['bot_id'],'session_id':a['remote_session']['id'],'run_id':a['remote_session']['run_id'],
         'executor_url':a['executor_url'],'session_url':a['remote_session']['url'],'observation':a['observation'],
+        'artifact_history':[{'attempt_id':x['id'],'artifacts':x['artifacts']} for x in t['execution']['attempts'][:-1]],
         'artifacts':a['artifacts'],'artifact_version':manifest_version(a),'decision':a['decision'],
         'attempts':[{'id':x['id'],'dispatch_id':x['dispatch_id'],'provider':x['provider'],'phase':x['phase'],'checkpoint':x['checkpoint'],'prior_may_continue':x['prior_may_continue']} for x in t['execution']['attempts']],
         'quarantine_count':len(t['execution']['quarantine']),'handoff':handoff(t)}

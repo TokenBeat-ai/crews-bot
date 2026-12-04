@@ -11,6 +11,12 @@ Versions use dates: `YYYY.MM.DD.N`.
 
 ## Unreleased
 
+- Support Claude Code as a task executor under a Codex coordinator, using native background sessions with isolated working directories and persistent task/session identities.
+- Request an attached macOS Terminal on dispatch; return execution receipts and retrieve status, bounded results and versioned artifacts without duplicate dispatch.
+- Preserve native permission checks, explicit acceptance and safe continuation; show permission waits and unknown observations truthfully.
+- Add registered Claude transcript model/token snapshots, duplicate-message protection and consistent Details/Statistics totals. Unknown model pricing remains unavailable.
+- Document the supported CLI versions and limits; update the public landing page and three-executor social preview. Dashboard reply integration remains separate.
+
 - Route the English Three-step plan sample through a separate execution Chat when supported and authorized, with coordinator review and continuation now or later.
 - Guide sample users to existing task, output and usage views without adding a second sample or collector.
 - Restore cost estimates for freshly verified cumulative snapshots previously blocked by a retained source-change warning; keep reset and incomplete-model guards.

@@ -11,6 +11,7 @@ from pathlib import Path
 from usage_snapshot import load_saved
 from usage_pricing import PRICING
 from grok_usage import load as load_grok_usage
+from claude_usage import load as load_claude_usage
 from execution_records import display as execution_display
 
 D = Path(__file__).resolve().parent
@@ -90,6 +91,7 @@ def render(tasks_path, workflows_path, output, workspace_path=None):
     workflows, workflow_scope = load_workflows(workflows_path)
     data['usage'] = load_saved(Path(workspace_path).resolve() if workspace_path else tasks_path.parent)
     data['usage_pricing'] = PRICING
+    data['claude_usage'] = load_claude_usage(Path(workspace_path).resolve() if workspace_path else tasks_path.parent)
     data['grok_usage'] = load_grok_usage(Path(workspace_path).resolve() if workspace_path else tasks_path.parent)
     data['workflow_scope'] = workflow_scope
     for w in workflows:

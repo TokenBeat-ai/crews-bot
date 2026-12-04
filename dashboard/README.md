@@ -15,7 +15,7 @@ To render without serving, use `render_dashboard.py` (same arguments, `--output`
 ## Behavior
 
 - **One status per task.** Internal statuses map to what users see: `running` → In progress; `review`, `blocked`, `waiting` → Pending; `waiting` with `has_started: false` and no `started_at` → Not started; `done` → Completed; `unknown` → Needs verification; `cancelled` → Cancelled. Review, missing input or external waits go into the next step, not into extra statuses.
-- **Refresh** retrieves matching results for registered direct Grok tasks when connected, runs configured Codex local usage collection, then renders saved records. It never sends a new task or calls a model. Ordinary browser reload only displays the saved page.
+- **Refresh** retrieves matching results for registered direct Grok tasks when connected and registered native Claude tasks, runs configured Codex local usage collection, then renders saved records. It never sends a new task or calls a model. Ordinary browser reload only displays the saved page.
 - **Remove from dashboard** deletes the task record from view (a backup is written next to `tasks.json`). It does not stop work or delete outputs. The dashboard cannot mark tasks complete; the coordinator does that after verifying outputs.
 - **Getting started** opens automatically for an empty workspace the first time. The choice is remembered per workspace in the browser.
 - **Prepare to run** builds a prompt for an existing workflow. The user copies it and sends it; nothing runs until then.
@@ -66,6 +66,10 @@ A list of workflow entries. Built-in workflows from `example.workflows.json` are
 | `tested_at`, `created_at` | no | Successful trial time; creation time |
 
 A personal index can replace the list: `{"scope": "personal", "index_path": "...", "overrides": [...]}` reads workflows from a Markdown table and never filters them by the built-in list.
+
+## Claude Code task management
+
+See [CLAUDE-CLI.md](CLAUDE-CLI.md) for explicit task launch, native background execution, continuation, permissions and recovery. Dashboard Refresh observes registered Claude tasks and updates their transcript-reported model/token snapshots; it never dispatches them. Details and Statistics include known Claude tokens, while unconfigured prices remain unavailable. Native permissions are resolved in Claude Code, not on the Dashboard.
 
 ## Tests
 
