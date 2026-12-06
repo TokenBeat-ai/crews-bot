@@ -50,7 +50,7 @@ class DirectTests(unittest.TestCase):
         self.assertNotIn('SendGrokBotUserMessage',self.client.calls)
     def test_bare_done_not_completion(self):
         self.send();self.client.finish(attachment=False);collect(self.w,'DEMO-GROK',self.client)
-        self.assertEqual(self.a()['phase'],'blocked');self.assertEqual(self.a()['artifacts'],[])
+        self.assertEqual(self.a()['phase'],'unknown');self.assertEqual(self.a()['artifacts'],[])
     def test_wrong_turn_not_imported(self):
         self.send();self.client.finish(wrong=True);collect(self.w,'DEMO-GROK',self.client)
         self.assertEqual(self.a()['artifacts'],[])
@@ -113,12 +113,13 @@ class DirectTests(unittest.TestCase):
         finally:server.shutdown();server.server_close();thread.join()
 
 
-    def test_expired_live_status_still_recovers_attachment(self):
+    def test_expired_live_status_does_not_prove_attachment_is_final(self):
         self.send();self.client.finish()
         original=self.client.rpc
         self.client.rpc=lambda method,body: {'statuses':[{'agentId':BOT}]} if method=='ListGrokBotAgentStatuses' else original(method,body)
         result=collect(self.w,'DEMO-GROK',self.client)
-        self.assertEqual(result['phase'],'reported_complete')
+        self.assertEqual(result['phase'],'started')
+        self.assertEqual(self.a()['artifacts'],[])
         self.assertFalse(self.a()['direct']['settled'])
         before=self.path.read_bytes()
         self.assertEqual(collect(self.w,'DEMO-GROK',self.client)['result'],'unchanged')

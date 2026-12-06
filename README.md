@@ -6,18 +6,43 @@ When work is spread across agent conversations, it is easy to lose track of prog
 
 Supports **Codex, Grok Bot and Claude Code** tasks.
 
-<!-- DEMO VIDEO: add the 60–90 second demo here (link or embedded GIF). -->
-
-![Task dashboard with fictional sample data](docs/images/dashboard-overview.jpg)
+![Task dashboard grouped by work type with fictional sample data](docs/images/dashboard-overview.jpg)
 
 *Screenshots use fictional sample data.*
+
+## One task, multiple Chats
+
+Manage work across **Codex, Claude Code and Grok Bot** in one task dashboard. Keep planning, implementation and review conversations linked to the same Task, with a name and activity status for each Chat. Choose a primary Chat as the default entry point without losing earlier conversations or their recorded usage. Execution bindings remain separate from that choice.
+
+![One Task with planning, implementation and review Chats](docs/images/task-chat-management.jpg)
+
+*Fictional example: “Build team sign-in and permissions” brings together a Codex planning Chat, a Claude Code implementation Chat and a Codex review Chat.*
+
+## Token Usage
+
+See how many tokens each Task uses across its linked Chats, alongside estimated cost. Compare tasks to understand where your token usage goes and which work consumes the most. **Details** shows input, cached input, non-cached input and output tokens, the model used, and estimated token cost.
+
+![Token usage details with fictional sample data](docs/images/token-usage-details.jpg)
+
+Switch to **Statistics** to see totals and charts grouped by task or task type. Choose tokens or estimated cost to compare usage.
+
+![Token usage statistics with fictional sample data](docs/images/token-usage-statistics.jpg)
+
+With local Codex usage collection configured, the service reads usage for linked Chats every 60 seconds; **Refresh dashboard** can also update it on demand. Available observations are summed by Task, and repeated sources are counted once in the overall total. It does not call a model or consume tokens. Tasks with missing usage remain visible with an explanation.
+
+Registered Claude Code tasks also show transcript-reported model names and tokens in Details and Statistics. Repeated message records are deduplicated; cached input is included in the total. Missing or inconsistent records remain unavailable, and subagent usage may be absent. Claude Code reference pricing is not yet configured.
+
+Costs are estimates based on standard API rates, not subscription charges or provider bills. See the [dashboard guide](dashboard/README.md) for setup and supported data.
+
 
 ## What you get
 
 | Part | What it does |
 |---|---|
-| Coordinator method | Tells your agent how to take a goal, confirm parameters, arrange execution, verify outputs and report back |
-| Dashboard | A local web page showing task status, next steps and outputs, with on-demand status and result retrieval for connected Grok Bot and Claude Code tasks |
+| Coordinator method | Keeps your Codex coordinator easy to find with a pinned Chat, guides task delegation and review, and verifies ownership when you hand coordination over |
+| Dashboard | See task progress, next steps, Chat activity and versioned outputs, with automatic observation of registered tasks and an explicit Refresh action |
+| Task conversations | Keep related Chats under one task and use Open primary Chat to return to its main conversation |
+| Task delivery | Review available outputs and explicitly mark an In Review Task as Completed |
 | Grok Bot executor | Codex coordinates; an explicitly selected Grok Bot executes. Send tasks and retrieve matching results and attachments through the local CLI |
 | Claude Code executor | Run multiple native CLI tasks in separate directories, open their Terminal sessions, retrieve results and continue the right conversation |
 | Token Usage | Task-level token details, models, estimated costs and usage charts |
@@ -25,7 +50,7 @@ Supports **Codex, Grok Bot and Claude Code** tasks.
 | Sample workflow | *Three-step plan*, with fictional materials, so you can try the full loop in a few minutes |
 | Installer | Installs fixed versions, keeps your data separate, updates and rolls back |
 
-Two concepts: a **task** is a specific piece of work; a **workflow** is a reusable method. Running a workflow creates a task.
+A **Task** is a piece of work. A **Chat** is a conversation associated with that work; one Task can have several Chats. A **workflow** is a reusable method. Running a workflow creates a Task.
 
 ## Requirements
 
@@ -45,7 +70,9 @@ Reply in my language.
 
 Or do it yourself: see [INSTALL.md](INSTALL.md).
 
-After installation, select **Crews Bot** in a new Codex chat to start or return to your saved workflows and tasks.
+After installation, select **Crews Bot** in your Codex coordinator Chat to start or return to your saved workflows and tasks. The startup flow verifies the coordinator and pins it when supported, preserving your chosen title and existing pins.
+
+Your startup response includes an **Open Dashboard** link. Use the coordinator Chat to arrange work, each task’s **Open primary Chat** link to continue its conversation, and the Dashboard to review progress and outputs. Existing coordinator Chats can load these rules by invoking the updated skill again.
 
 ## Try it
 
@@ -59,27 +86,14 @@ To run a saved workflow, choose **Prepare to run**, edit the prompt if needed, c
 
 ![Preparing a prompt for a saved workflow](docs/images/workflow-prompt.jpg)
 
-## Token Usage
 
-See token usage alongside your tasks. **Details** shows input, cached input, non-cached input and output tokens, the model used, and estimated token cost.
+## How work stays connected
 
-![Token usage details with fictional sample data](docs/images/token-usage-details.jpg)
+Your agents execute the work. Crews Bot keeps registered task activity, outputs and review decisions together in your local workspace. Continue work in the linked native Chat; the Task panel keeps its relationships, results and review actions together.
 
-Switch to **Statistics** to see totals and charts grouped by task or task type. Choose tokens or estimated cost to compare usage.
+Task progress follows clear actions: **Not started → In progress → In Review → Completed**. Chat activity appears separately as Running, Idle or Unknown. A Running Chat keeps the Task In progress. Once all linked Chats are Idle and work has started, the Task is In Review. Marking it Completed is an explicit acceptance action.
 
-![Token usage statistics with fictional sample data](docs/images/token-usage-statistics.jpg)
-
-With local Codex usage collection configured, **Refresh dashboard** also reads the latest usage for linked tasks and saves it locally. It does not call a model or consume tokens. Tasks with missing usage remain visible with an explanation.
-
-Registered Claude Code tasks also show transcript-reported model names and tokens in Details and Statistics. Repeated message records are deduplicated; cached input is included in the total. Missing or inconsistent records remain unavailable, and subagent usage may be absent. Claude Code reference pricing is not yet configured.
-
-Costs are estimates based on standard API rates, not subscription charges or provider bills. See the [dashboard guide](dashboard/README.md) for setup and supported data.
-
-## What it is not
-
-- Not an autonomous background agent. Your host runs the work; the dashboard shows saved records and refreshes only when you ask.
-- Not a hosted dashboard service. Task records and downloaded outputs are stored on your machine.
-- Not a workflow library yet. This release ships one sample workflow; more will be added over time.
+Task records and downloaded outputs stay on your machine. The included *Three-step plan* helps you try the flow, and reusable workflow files let you add your own methods.
 
 ## Documentation
 

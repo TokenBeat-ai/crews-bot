@@ -5,6 +5,10 @@ description: Start the Crews Bot coordinator, load saved workflows and tasks, an
 
 # Crews Bot
 
+## Resolve the coordinator before naming or opening
+
+On explicit startup/resume, run the registered launcher and read its returned `entry_method` first. Follow that method to verify the actual current Chat, resolve workspace ownership, preserve manual pins, and read back the default pin. A different registered active coordinator is a link to resolve, not permission to take over. Research and execution Chats must not claim coordination. Only an explicitly authorized, acknowledged handover can replace the active writer.
+
 ## Local startup chat naming
 
 When starting the coordinator in a chat, automatically name the current chat `YYYYMMDD-Crews Bot` using the user's local startup date (Asia/Hong_Kong unless the user specifies otherwise), for example `20261126-Crews Bot`. Use the host's thread-title tool, targeting only the current chat; no additional confirmation is needed. Preserve an existing title in this format when resuming the same coordinator chat so its original startup date stays visible. A user-specified title takes precedence. If the host cannot rename chats, report that limitation without claiming success. This naming rule applies to coordinator startup, not requests that only discuss or edit the skill.
@@ -19,7 +23,7 @@ Run `python3 <this skill directory>/scripts/start.py`. The adjacent `installatio
 
 Read the returned `router` and, when present, `local_entry`. Load the returned workflow registry and task records. Treat old records as context, not authorization to resume all tasks. Read a workflow's original method when the user chooses it. Do not copy private methods into the public package.
 
-Open the returned `url` in the host's side panel if available, otherwise provide the link. The launcher reuses the matching workspace's running server or starts it in the background. On errors, inspect the reported installation and log rather than switching to another workspace.
+Follow the returned `entry_method` to request the actual `url` in the coordinator's panel. Report queued/requested/failed/visibly observed separately; service readiness is not visibility. Include Open Dashboard and the verified coordinator link in the response, and respect intentional closure. The launcher reuses the matching workspace's running server or starts it in the background. On errors, inspect the reported installation and log rather than switching to another workspace.
 
 For a simple startup request, show existing active tasks and available workflows and wait for the user's choice. If the user already supplied a concrete authorized task, continue it without asking them to restate it. Use English by default when the invocation contains no language preference or surrounding conversation. Otherwise reply in the user’s language; never translate stored task or workflow names. Loading itself starts no business work. The host Agent executes tasks; the dashboard is not an Agent runtime.
 
@@ -40,7 +44,7 @@ For every new explicit Claude Code assignment in an existing coordinator chat, r
 
 Use the current release's claude_cli.py run with the launcher's existing workspace, a unique Task/attempt/dispatch identity, a dedicated execution directory and the confirmed scope. Pass authorized workflow paths through context_files (a private list of absolute local files), not through exportable goal/title fields. Confirm that the task is visible in the published Dashboard and return its Task ID plus the actual session-management command. A successful model response without a registered Task is not successful Crews Bot dispatch.
 
-After the adapter returns its dispatch receipt, end the coordinating turn promptly so the user can assign more work. Do not poll to completion, narrate execution, perform the business task yourself or start result review in that turn unless the user explicitly asked to wait/watch. The independent native Claude conversation owns execution. Dashboard Refresh retrieves state/results; review occurs on an explicit later check. No periodic monitor is implied.
+After the adapter returns its dispatch receipt, end the coordinating turn promptly so the user can assign more work. Do not poll to completion, narrate execution, perform the business task yourself or start result review in that turn unless the user explicitly asked to wait/watch. The independent native Claude conversation owns execution. The running Dashboard service automatically reads registered native state/results without model calls; manual Refresh remains available. Review occurs on an explicit later check. This does not imply host reminders or automatic host wake-up.
 
 Offer a separate visible terminal surface for the exact returned native job when the host supports it, using the returned attach command; never create another model task to simulate an execution window. If the host cannot open a terminal, say so and provide the Dashboard's Copy terminal command entry. Never claim that a system Terminal window opened without verification. Opening a terminal is navigation to the existing conversation, not a second dispatch.
 
@@ -63,3 +67,21 @@ A private workspace/claude-runtime.json with {"gateway_compatibility":true} disa
 The run receipt explicitly reports execution_status, started_confirmed, session_id and observed_at. Terminal visibility is separate. If execution_status is running, tell the user execution is confirmed; never say you cannot know whether Claude started merely because the terminal window cannot be inspected. If waiting_for_permission, report the required native-session decision. Unknown must stay unknown; query the same Task ID without resending.
 
 When the user asks for progress or results, immediately run the returned status_command (claude_cli.py result --task with the registered workspace). It observes the exact session and returns final_response and verified local delivery_artifacts directly to the calling coordinator when available. Read the returned delivery, then report it in the coordinator chat with actual output links and review status. Do not send the user to Dashboard or Terminal just to obtain a result the adapter can return. This query never dispatches or opens a window. Do not wait to completion in the initial dispatch turn unless the user requested it. An ended host chat cannot receive automatic messages through this CLI; no host wake-up or push callback is claimed.
+
+## Native synchronization and page replies
+
+Use the current release's dashboard/SYNCHRONIZATION.md for the four-state contract and tiny three-provider trial. For an explicitly requested new managed Codex CLI task, follow dashboard/CODEX-CLI.md; do not attach arbitrary Desktop chats. The Dashboard reply queue is only for an already registered native target and an explicit user instruction. Observations must never invoke exec/resume, send, model summaries, supervisor restart or permission approval.
+
+### Desktop observation and review actions (December 5)
+
+The current candidate reads explicitly registered local Codex Desktop chat events without model calls; Desktop page replies remain unsupported. Do not replace a Desktop chat with a CLI session. Task details support current-version human acceptance, manual delivery registration and explicitly requested Codex CLI coordinator review. Existing tasks default to human review. When registering new work, record completion criteria and the agreed reviewer policy through dashboard/task_review.py; automatic review is an authorized model action, never part of Refresh. See dashboard/SYNCHRONIZATION.md for the supported native schema, budgets, required human approval and failure behavior.
+
+## Required registration for derived Chats
+
+For any authorized new Chat, continuation, fork or handoff initiated from a Crews Bot coordinator or a managed Task Chat, first reload the registered installation's current `general/chat-registration.md`. This applies to existing Task Chats too when they load this rule. It is not limited to the primary Chat. Carry this rule and the exact installation root, workspace, Task ID and origin Chat identity into every child handoff, so descendants inherit the obligation.
+
+Continue the same goal under the existing Task; create a new Task only for a distinct goal. After the host returns the real Chat ID, the designated writer must register it and verify the published relationship. Preserve prior Chats. Primary selection and native execution binding are separate: retain the primary by default, change it only for an explicitly requested handoff. Never claim creation implies registration, or registration implies execution/acceptance. If access or creation evidence is missing, report registration pending and return the actual available evidence to the coordinator; do not create another Chat as a retry. This rule does not authorize otherwise unrequested Chat creation or model work.
+
+## Unified Task progress
+
+Reload current general/task-status.md. Any linked Chat Running means In Progress; started work with all Chats Idle automatically enters In Review. Unknown preserves the saved state. Completed requires authorized acceptance. Register actual results as part of normal completion, but registration does not gate In Review. Do not infer acceptance from Idle. These rules supersede prior explicit-submission-only state instructions.

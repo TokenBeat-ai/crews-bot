@@ -57,3 +57,7 @@ Refresh scans at most 20 registered tasks and 4,000 transcript entries per task.
 ## Historical and asynchronous deliveries
 
 Some long-running tasks deliver under a different server turn ID. The coordinator must verify the original task/attempt/dispatch and the relevant delivery evidence before adding explicit related turn IDs to the local binding. This is not automatic discovery; no general migration command is shipped. Unrelated messages in the same Bot are excluded. Revisions with the same remote filename retain the newest delivered file for review.
+
+## Automatic observation and replies
+
+See [SYNCHRONIZATION.md](SYNCHRONIZATION.md). The service uses bounded status-first observation and a separate explicit reply queue. Only a successful correlated settlement plus validated output produces Awaiting review. A missing settlement or intermediate file is not completion.

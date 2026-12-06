@@ -113,3 +113,30 @@ class DispatchTests(unittest.TestCase):
         self.assertFalse((self.w/'.grok-dispatch-session.json').exists())
 
 if __name__=='__main__':unittest.main()
+
+class NoOpRecordTests(unittest.TestCase):
+    def test_no_change_preserves_bytes_mtime_and_backup(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder)/'tasks.json';p.write_bytes(b'{ "tasks": [], "updated_at": "original" }')
+            backup=p.with_suffix('.dashboard-backup.json');backup.write_bytes(b'previous real change')
+            before=p.read_bytes();stamp=p.stat().st_mtime_ns
+            with records(p) as data:
+                data['tasks'].append({'id':'temporary'})
+                data['tasks'].pop()
+            self.assertEqual(p.read_bytes(),before)
+            self.assertEqual(p.stat().st_mtime_ns,stamp)
+            self.assertEqual(backup.read_bytes(),b'previous real change')
+            self.assertFalse(p.with_suffix('.dashboard.lock').exists())
+    def test_real_change_still_saves_and_backs_up(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder)/'tasks.json';p.write_bytes(b'{"tasks":[]}');before=p.read_bytes()
+            with records(p) as data:data['tasks'].append({'id':'new'})
+            self.assertEqual(json.loads(p.read_bytes())['tasks'],[{'id':'new'}])
+            self.assertIn('updated_at',json.loads(p.read_bytes()))
+            self.assertEqual(p.with_suffix('.dashboard-backup.json').read_bytes(),before)
+    def test_concurrent_write_is_not_hidden_by_no_change(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder)/'tasks.json';p.write_bytes(b'{"tasks":[]}')
+            with self.assertRaisesRegex(ValueError,'concurrent_writer'):
+                with records(p):p.write_bytes(b'{"tasks":[],"external":true}')
+            self.assertTrue(json.loads(p.read_bytes())['external'])

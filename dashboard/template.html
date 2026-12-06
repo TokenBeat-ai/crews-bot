@@ -65,26 +65,28 @@ nav a:last-child .nav-tip{left:auto;right:0}nav a:not(.tip-dismissed):hover .nav
 <div class="stats" id="stats"></div><div class="notice" id="notice"></div>
 <div class="filters"><label>Group by <select id="view"><option value="priority">Status</option><option value="type">Work type</option></select></label><select id="type" aria-label="Filter by work type"><option value="all">All work types</option></select><select id="filter" aria-label="Filter by status"><option value="all">All statuses</option></select><input id="search" aria-label="Search tasks" placeholder="Search tasks, IDs or next steps"></div><p class="muted">Each task appears once. Sorted by priority, due date, blocking impact, then time waiting; otherwise by registration order.</p><div id="tasks"></div><footer></footer></div><section id="workflow-page" hidden><h2>Workflows</h2><p class="muted" id="workflow-scope-note"></p><div class="workflow-list" id="workflow-list"></div></section><section id="create-page" hidden><section id="onboarding" class="notice"><h2>Getting started</h2><p>Try a sample task, describe a workflow, or import an existing method.</p><div class="start-actions"><button id="choose-demo" class="primary">Try a sample task: Three-step plan</button> <button id="choose-describe">Describe a workflow</button> <button id="choose-import">Import workflow</button></div><p class="muted">Running a sample workflow creates a sample task and output. Saving a workflow does not start a task.</p> <button id="choose-later">Not now</button></section></section><section id="run-page" hidden><h2 id="run-title">Prepare task</h2><p id="run-stage" class="tag"></p><p id="run-description"></p><div id="start-detail"><p id="start-instruction"></p><label for="start-prompt">Prompt</label><p class="muted" id="prompt-help">Edit or add details, then copy the prompt. Changes apply only to this task and do not update the saved default.</p><textarea id="start-prompt" aria-describedby="prompt-help" rows="8" style="width:100%;min-height:180px;overflow-y:auto" aria-label="Prompt for your agent"></textarea><button id="copy-prompt">Copy prompt</button><small id="copy-status"></small></div><p><a href="#workflows">Back to workflows</a> · <a href="#create">Back to getting started</a></p></section></main>
 <script type="application/json" id="workflow-data">__WORKFLOW_DATA__</script><script type="application/json" id="data">__TASK_DATA__</script><script>
-const data=JSON.parse(document.getElementById('data').textContent), labels={not_started:'Not started',running:'In progress',pending:'Pending',done:'Completed',unknown:'Needs verification',cancelled:'Cancelled'};
+let data=JSON.parse(document.getElementById('data').textContent), labels={not_started:'Not started',running:'In progress',review:'In Review',done:'Completed'};
 const el=id=>document.getElementById(id), text=(tag,value,cls)=>{const e=document.createElement(tag);e.textContent=value;if(cls)e.className=cls;return e};
 function kind(t){return t.work_type||'Other work'}
 function group(t){return labels[t.main_status]}
 function stamp(v){const n=Date.parse(v||'');return Number.isFinite(n)?n:Infinity}
 function sortTasks(a,b){return (Number(b.user_priority===true)-Number(a.user_priority===true)) || (stamp(a.due_at)-stamp(b.due_at)) || ((b.blocks_count||0)-(a.blocks_count||0)) || (stamp(a.waiting_since)-stamp(b.waiting_since)) || a._index-b._index}
-const tasks=data.tasks.map((t,i)=>({...t,_index:i}));
+let tasks=data.tasks.map((t,i)=>({...t,_index:i}));
 function formatDateTime(value){if(!value)return 'Not recorded';const date=new Date(value);if(Number.isNaN(date.getTime()))return String(value);const dateOnly=typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value);return new Intl.DateTimeFormat('en-GB',dateOnly?{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}:{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(date)}
 el('owner').textContent='Your dashboard for managing agent tasks.';el('updated').textContent='Dashboard refreshed: '+formatDateTime(data.snapshot_generated_at||data.updated_at);el('updated').title='When this dashboard was last refreshed from saved records.';el('notice').textContent='';
-const visibleStatuses=Object.entries(labels).filter(([status])=>!['unknown','cancelled'].includes(status)||tasks.some(t=>t.main_status===status));
+const visibleStatuses=Object.entries(labels);
 el('stats').style.gridTemplateColumns='repeat('+visibleStatuses.length+', minmax(128px, 1fr))';
 
 function option(id,v,l){const o=text('option',l);o.value=v;el(id).append(o)}
 visibleStatuses.forEach(([v,l])=>option('filter',v,l));[...new Set(tasks.map(kind))].sort().forEach(k=>option('type',k,k));
 visibleStatuses.forEach(([s,l])=>{const d=text('div','','stat');d.dataset.status=s;d.append(text('b',tasks.filter(t=>t.main_status===s).length),text('span',l));el('stats').append(d)});
+
 function safeTarget(value){try{const u=new URL(value);return ['https:','http:','codex:'].includes(u.protocol)?u.href:null}catch{return null}}
 function taskTarget(t){if(t.task_url||t.execution_url)return safeTarget(t.task_url||t.execution_url);const provider=t.execution_provider||t.host;if(provider==='codex'&&/^[0-9a-f-]{36}$/i.test(t.thread_id||''))return 'codex://threads/'+t.thread_id;return null}
 function agentStatus(t,badge){const group=text('span','','agent-status');group.style.cssText='display:flex;gap:8px;align-items:center';const agent=text('span',({grok_bot:'Grok Bot',codex:'Codex',claude_code:'Claude Code'})[t.execution_view?.provider||t.execution_provider||t.host]||'Unknown agent','agent-name');agent.style.cssText='font-size:12px;color:var(--muted);white-space:nowrap';group.append(agent,badge);return group}
-function card(t){const a=text('article','');a.dataset.taskId=t.id;const r=text('div','','row');const badge=text('span',labels[t.main_status],'pill');badge.dataset.status=t.main_status;r.append(text('span',t.id,'id'),agentStatus(t,badge));if(t.is_example) a.append(text('small','Sample task · Fictional materials','example-label'));a.append(r,text('h3',t.title),text('small',kind(t)),text('p','Next step: '+t.next));const reasons=[];if(t.user_priority)reasons.push('User priority');if(t.due_at)reasons.push('Due '+formatDateTime(t.due_at));if(t.blocks_count)reasons.push('Blocks '+t.blocks_count+' subsequent tasks');if(reasons.length)a.append(text('p',reasons.join(' · ')));const d=text('details','');d.append(text('summary','View evidence and output'),text('p','Evidence: '+t.evidence),text('p','Output: '+(t.execution_view?(t.execution_view.artifacts.length+' saved artifact(s)'):(t.artifact||'Not registered'))));if(t.execution_view?.provider==='claude_code'){const job=/; native job ([A-Za-z0-9_-]+)/.exec(t.execution_view.locator||'')?.[1];d.append(text('p',t.execution_view.locator));if(job){const command='claude attach '+job;const panel=text('div','','claude-session-management');panel.append(text('strong','Manage this Claude session'),text('p','Refresh this task for status and results. Paste this command into a separate Terminal to view the conversation or respond there.'),text('code',command));const copy=text('button','Copy terminal command');copy.type='button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(command);copy.textContent='Copied — paste in Terminal'}catch{copy.textContent='Copy the command shown above'}};panel.append(copy);d.append(panel)}for(const old of t.execution_view.artifact_history||[]){for(const [i,m] of old.artifacts.entries()){const link=text('a','Previous '+old.attempt_id+' · '+m.version);link.href='/artifact?id='+encodeURIComponent(t.id)+'&attempt='+encodeURIComponent(old.attempt_id)+'&index='+i;link.target='_blank';const line=text('p','');line.append(link);d.append(line)}}}if(t.execution_view) t.execution_view.artifacts.forEach((m,i)=>{const link=text('a',m.path.split('/').pop());link.href='/artifact?id='+encodeURIComponent(t.id)+'&index='+i;link.target='_blank';const line=text('p','');line.append(link);d.append(line)});if(t.artifact&&!t.execution_view){const link=text('a','Open output');link.href='/artifact?id='+encodeURIComponent(t.id);link.target='_blank';d.append(link)}const target=t.execution_view?t.execution_view.session_url:taskTarget(t);if(target){const link=text('a','Open task','task-link');link.href=target;link.dataset.primaryTaskLink='true';d.prepend(link)}else{d.prepend(text('p','No task link recorded. Continue where the task is running.'))}a.append(d);const remove=text('button','Remove from dashboard');remove.title='Remove from this dashboard without stopping the task or deleting its output';remove.onclick=()=>mutate('/task-action',{id:t.id,action:'remove',revision:data.tasks_revision});const actions=text('div','','task-actions');const taskLink=d.querySelector('[data-primary-task-link]');if(taskLink)actions.append(taskLink);else if(t.execution_view?.provider==='claude_code'){const manage=text('button','Manage Claude session');manage.type='button';manage.onclick=()=>{d.open=true;d.scrollIntoView({block:'nearest'})};actions.append(manage)}else actions.append(text('span','Task link not recorded','preview-note'));actions.append(remove);a.append(actions);return a}
-function render(){const q=el('search').value.toLowerCase(),f=el('filter').value,k=el('type').value;el('tasks').replaceChildren();const ts=tasks.filter(t=>(f==='all'||f===t.main_status)&&(k==='all'||kind(t)===k)&&[t.id,t.title,t.next].join(' ').toLowerCase().includes(q)).sort(sortTasks);const byType=el('view').value==='type';const groups=byType?[...new Set(ts.map(kind))]:Object.values(labels);let count=0;groups.forEach(g=>{const list=ts.filter(t=>(byType?kind(t):group(t))===g);if(!list.length)return;count+=list.length;const section=text(g==='Completed'?'details':'section','');if(g==='Completed'){section.append(text('summary',g+' · '+list.length));section.open=f==='done'}else section.append(text('h2',g+' · '+list.length));const grid=text('div','','tasks');list.forEach(t=>grid.append(card(t)));section.append(grid);el('tasks').append(section)});if(!count)el('tasks').append(text('div','No matching tasks','empty'))}
+__CHAT_UI__
+function card(t){const a=text('article','');a.dataset.taskId=t.id;const r=text('div','','row');const badge=text('span',labels[t.main_status],'pill');badge.dataset.status=t.main_status;r.append(text('span',t.id,'id'),agentStatus(t,badge));if(t.is_example) a.append(text('small','Sample task · Fictional materials','example-label'));a.append(r,text('h3',t.title),text('small',kind(t)),text('p','Next step: '+t.next));const reasons=[];if(t.user_priority)reasons.push('User priority');if(t.due_at)reasons.push('Due '+formatDateTime(t.due_at));if(t.blocks_count)reasons.push('Blocks '+t.blocks_count+' subsequent tasks');if(reasons.length)a.append(text('p',reasons.join(' · ')));const d=text('details','');d.append(text('summary','View evidence and output'),text('p','Evidence: '+t.evidence),text('p','Output: '+(t.execution_view?(t.execution_view.artifacts.length+' saved artifact(s)'):(t.review_view?.artifacts?.length?(t.review_view.artifacts.length+' collected artifact(s)'):(t.artifact||'Not registered')))));if(t.execution_view?.provider==='claude_code'){const job=/; native job ([A-Za-z0-9_-]+)/.exec(t.execution_view.locator||'')?.[1];d.append(text('p',t.execution_view.locator));if(job){const command='claude attach '+job;const panel=text('div','','claude-session-management');panel.append(text('strong','Manage this Claude session'),text('p','Progress and results update automatically while the local service runs. Paste this command into a separate Terminal to view the conversation or respond there.'),text('code',command));const copy=text('button','Copy terminal command');copy.type='button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(command);copy.textContent='Copied — paste in Terminal'}catch{copy.textContent='Copy the command shown above'}};panel.append(copy);d.append(panel)}}if(t.execution_view){for(const old of t.execution_view.artifact_history||[]){for(const [i,m] of old.artifacts.entries()){const link=text('a','Previous result · v'+old.version_number+' · file '+(i+1));link.href='/artifact?id='+encodeURIComponent(t.id)+'&attempt='+encodeURIComponent(old.attempt_id)+'&index='+i;link.target='_blank';const line=text('p','');line.append(link);d.append(line)}}}if(t.execution_view) t.execution_view.artifacts.forEach((m,i)=>{const link=text('a','Open result · v'+t.execution_view.version_number+' · file '+(i+1));link.href='/artifact?id='+encodeURIComponent(t.id)+'&index='+i;link.target='_blank';const line=text('p','');line.append(link);d.append(line)});if(t.artifact&&!t.execution_view&&!t.review_view?.artifacts?.length){const link=text('a','Open output');link.href='/artifact?id='+encodeURIComponent(t.id);link.target='_blank';d.append(link)}const target=t.chat_view?.primary?(t.chat_view.links.find(l=>l.primary&&l.provider==='codex'&&l.host==='local'&&l.kind==='chat')? 'codex://threads/'+t.chat_view.links.find(l=>l.primary).id:null):(t.execution_view?t.execution_view.session_url:taskTarget(t));if(target){const link=text('a',t.chat_view?.primary?'Open primary Chat':'Open task','task-link');link.href=target;link.dataset.primaryTaskLink='true';d.prepend(link)}else{d.prepend(text('p','No task link recorded. Continue where the task is running.'))}appendReview(d,t);chatHistory(d,t);a.append(d);const remove=text('button','Remove from dashboard');remove.title='Remove from this dashboard without stopping the task or deleting its output';remove.onclick=()=>mutate('/task-action',{id:t.id,action:'remove',revision:data.tasks_revision});const actions=text('div','','task-actions');const taskLink=d.querySelector('[data-primary-task-link]');if(taskLink)actions.append(taskLink);else if(t.execution_view?.provider==='claude_code'){const manage=text('button','Manage Claude session');manage.type='button';manage.onclick=()=>{d.open=true;d.scrollIntoView({block:'nearest'})};actions.append(manage)}else actions.append(text('span','Task link not recorded','preview-note'));actions.append(remove);a.append(actions);return a}
+function render(){const q=el('search').value.toLowerCase(),f=el('filter').value,k=el('type').value;el('tasks').replaceChildren();const ts=tasks.filter(t=>(f==='all'||f===t.main_status)&&(k==='all'||kind(t)===k)&&[t.id,t.title,t.next].join(' ').toLowerCase().includes(q)).sort(sortTasks);const byType=el('view').value==='type';const groups=byType?[...new Set(ts.map(kind))]:Object.values(labels);let count=0;groups.forEach(g=>{const list=ts.filter(t=>(byType?kind(t):group(t))===g);if(!list.length)return;count+=list.length;const section=text('section','');section.append(text('h2',g+' · '+list.length));const grid=text('div','','tasks');list.forEach(t=>grid.append(card(t)));section.append(grid);el('tasks').append(section)});if(!count)el('tasks').append(text('div','No matching tasks','empty'))}
 ['search','filter','view','type'].forEach(id=>el(id).addEventListener(id==='search'?'input':'change',render));render();
 
 const usageWarnings={incomplete_tail:'Latest update is incomplete.',missing_components:'Some values are unavailable.',discontinuity:'Usage was reset or its source changed.'};
@@ -115,6 +117,7 @@ function usageTaskRows(taskList,saved){
 }
 const usageMissing={source_missing:['Not connected','No execution source linked.'],unsupported_provider:['Not supported','Usage collection is not available for this source yet.'],invalid_data:['Unavailable','Saved usage could not be loaded.'],association_missing:['Not collected','Task association needs to be refreshed.'],not_collected:['Not collected','No usage collected yet.'],shared:['Shared usage','']};
 function renderUsage(){
+ if(data.chat_usage)return renderChatUsage();
  const saved=data.usage||{state:'empty',chats:{}};const container=el('usage-cards');container.replaceChildren();
  el('usage-status').textContent=saved.state==='invalid'?'Usage data could not be loaded.':saved.state==='empty'?'No usage data yet.':'';
  const key=el('usage-sort').value;
@@ -163,9 +166,60 @@ el('choose-later').onclick=()=>{rememberStart();location.hash='#progress'};
 el('start-prompt').addEventListener('input',()=>{resizePrompt();el('copy-status').textContent=''});
 el('copy-prompt').onclick=async()=>{try{await navigator.clipboard.writeText(el('start-prompt').value);el('copy-status').textContent='Copied. Paste into '+destination()+' and send. The task has not started yet.'}catch{el('start-prompt').select();el('copy-status').textContent='Copy failed. Copy the selected prompt manually, then paste into '+destination()+' and send.'}};
 let checking=false;
-async function mutate(route,body){if(checking)return;checking=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);try{const response=await fetch(route,{method:'POST',headers:{'Content-Type':'application/json','X-Dashboard-Token':'__ACTION_TOKEN__'},body:JSON.stringify(body)});const raw=await response.text();let result;try{result=JSON.parse(raw)}catch{throw Error('Unexpected server response (HTTP '+response.status+'). Restart the updated service and reload the page.')}if(!response.ok)throw Error(result.error||'Request failed');sessionStorage.setItem('dashboard-feedback',route==='/refresh'?(result.grok?.results?.some(r=>r.result==='unavailable')?'Dashboard refreshed. Some Grok results could not be checked; saved evidence is retained.':result.usage?.failed?'Dashboard refreshed. Some usage could not be updated; previous values may be shown.':result.usage?.enabled?'Dashboard and token usage refreshed':'Dashboard refreshed'):'Changes saved');location.reload()}catch(e){el('sync-status').textContent='Request failed: '+e.message}finally{checking=false;document.querySelectorAll('button').forEach(b=>b.disabled=b.dataset.permanentDisabled==='true')}}
-// Observe only the local saved snapshot. This never collects usage or polls Grok.
-setInterval(async()=>{if(checking||document.hidden||!['','#progress','#usage'].includes(location.hash))return;try{const response=await fetch('/snapshot-status',{cache:'no-store'});if(!response.ok)return;const saved=await response.json();if(saved.revision&&saved.revision!==data.snapshot_revision)location.reload()}catch{}},3000);
+function draftKey(id){return 'reply-'+data.workspace_id+'-'+id}
+function readDraft(id){try{return JSON.parse(localStorage.getItem(draftKey(id))||'null')}catch{return null}}
+function appendReview(details,t){
+ const v=t.review_view;if(!v)return;
+ const panel=text('section','','review-panel');panel.append(text('h4','Review the result'));
+ if(v.desktop?.error)panel.append(text('p',v.desktop.error));
+ if(v.submitted||!t.execution_view){for(const [i,m] of v.artifacts.entries()){const a=text('a',m.name==='response.txt'?'Read the response':'Open document · '+m.name);a.href='/artifact?delivery=submitted&id='+encodeURIComponent(t.id)+'&index='+i;a.target='_blank';const row=text('p','');row.append(a);panel.append(row)}}
+ if(v.submitted||!t.execution_view){for(const old of v.history||[]){for(const [i,m] of old.artifacts.entries()){const a=text('a','Previous result · '+m.name);a.href='/artifact?delivery=submitted&id='+encodeURIComponent(t.id)+'&attempt='+encodeURIComponent(old.attempt)+'&index='+i;a.target='_blank';const line=text('p','');line.append(a);panel.append(line)}}}
+ if(v.acceptance)panel.append(text('p','Accepted by '+v.acceptance.reviewer+' · '+formatDateTime(v.acceptance.at)+' · '+v.acceptance.note));
+ for(const r of v.requests)panel.append(text('p','Coordinator review: '+r.status+' · '+(r.note||'One review of this delivery version.')));
+ const agentPanel=text('details','');agentPanel.append(text('summary','Ask an agent to review'));
+ const key='review-draft-'+data.workspace_id+'-'+t.id;
+ const note=text('textarea','');note.rows=3;note.style.width='100%';note.placeholder=v.criteria?'What else should the Agent check? Optional — saved criteria will also be used.':'What should the Agent check before marking this task Completed?';note.setAttribute('aria-label','Review note for '+t.id);note.value=localStorage.getItem(key)||'';note.oninput=()=>{localStorage.setItem(key,note.value);updateReviewAvailability()};note.dataset.replyTask='review:'+t.id;
+ const feedback=text('p','');feedback.setAttribute('role','status');
+ const submit=async(action,extra={})=>{try{const response=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json','X-Dashboard-Token':'__ACTION_TOKEN__'},body:JSON.stringify({task_id:t.id,basis:v.basis,action,note:note.value,...extra})});const result=await response.json();if(!response.ok)throw Error(result.error);localStorage.removeItem(key);await updateSnapshot()}catch(e){feedback.textContent=e.message}};
+ agentPanel.append(note);
+ const accept=text('button','Mark as complete');accept.type='button';accept.disabled=!v.human_ready||Boolean(v.acceptance);accept.dataset.permanentDisabled=String(accept.disabled);accept.onclick=()=>submit('accept',{note:''});
+ const review=text('button','Start review');review.type='button';review.onclick=()=>submit('request_review');
+ function explainedButton(button){const wrapper=text('span','');wrapper.style.display='inline-block';wrapper.append(button);return wrapper}
+ const manualWrap=explainedButton(accept),agentWrap=explainedButton(review);
+ const manualReason=v.acceptance?'Already completed.':!v.human_ready?(v.human_reason||'Wait for In Review.'):'I have checked the result. Mark it Completed. No model call.';
+ manualWrap.title=accept.title=manualReason;
+ const help=text('p',v.policy.human_required?'The agent checks the result. You still need to confirm completion. Uses model tokens.':'If the review passes, this task is marked as complete. Uses model tokens.');
+ const reason=text('p','');reason.id='review-reason-'+t.id;review.setAttribute('aria-describedby',reason.id);
+ function updateReviewAvailability(){
+  const busy=(v.requests||[]).some(r=>['queued','reserved','running'].includes(r.status));
+  const why=v.acceptance?'Already completed.':!v.ready?'Wait for a complete result.':busy?'An Agent review is in progress.':!v.criteria&&!note.value.trim()?'Enter what the Agent should check above.':'';
+  review.disabled=Boolean(why);review.dataset.permanentDisabled=String(review.disabled);
+  agentWrap.title=review.title=why||'Review this result using your instructions and any saved criteria. Uses model tokens.';
+  agentWrap.tabIndex=review.disabled?0:-1;agentWrap.setAttribute('aria-label','Start review: '+agentWrap.title);review.style.pointerEvents=review.disabled?'none':'';
+  reason.textContent=why;reason.hidden=!why;
+ }
+ updateReviewAvailability();panel.append(text('p','Check the result, then mark this task as complete.'),manualWrap);agentPanel.append(agentWrap,help,reason);
+ if(!v.human_ready)panel.append(text('p',v.human_reason||'Wait for In Review.'));
+ panel.append(agentPanel);
+ panel.append(feedback);details.append(panel);
+}
+
+async function updateSnapshot(){
+ const response=await fetch('/snapshot',{cache:'no-store'});if(!response.ok)return;const next=await response.json();
+ const open=new Set([...document.querySelectorAll('article[data-task-id]')].filter(a=>(a.querySelector('details')?.open||a.querySelector('[data-task-details]')?.hidden===false)).map(a=>a.dataset.taskId));
+ const focus=document.activeElement?.dataset.replyTask;const selection=focus?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;const y=scrollY;
+ data=next;tasks=data.tasks.map((t,i)=>({...t,_index:i}));render();renderUsage();
+ if(typeof renderStatistics==='function'&&!el('usage-statistics').hidden)renderStatistics();
+ document.querySelectorAll('article[data-task-id]').forEach(a=>{if(open.has(a.dataset.taskId)&&a.querySelector('details'))a.querySelector('details').open=true});
+ for(const stat of el('stats').children){const count=tasks.filter(t=>t.main_status===stat.dataset.status).length;stat.querySelector('b').textContent=count}
+ el('updated').textContent='Dashboard refreshed: '+formatDateTime(data.snapshot_generated_at||data.updated_at);
+ await new Promise(resolve=>requestAnimationFrame(resolve));
+ if(focus){const input=[...document.querySelectorAll('[data-reply-task]')].find(e=>e.dataset.replyTask===focus);if(input){input.focus({preventScroll:true});input.setSelectionRange(...selection)}}
+ scrollTo(0,y);
+}
+async function mutate(route,body){if(checking)return;checking=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);try{const response=await fetch(route,{method:'POST',headers:{'Content-Type':'application/json','X-Dashboard-Token':'__ACTION_TOKEN__'},body:JSON.stringify(body)});const raw=await response.text();let result;try{result=JSON.parse(raw)}catch{throw Error('Unexpected server response (HTTP '+response.status+'). Restart the updated service and reload the page.')}if(!response.ok)throw Error(result.error||'Request failed');sessionStorage.setItem('dashboard-feedback',route==='/refresh'?(result.grok?.results?.some(r=>r.result==='unavailable')?'Dashboard refreshed. Some Grok results could not be checked; saved evidence is retained.':result.usage?.failed?'Dashboard refreshed. Some usage could not be updated; previous values may be shown.':result.usage?.enabled?'Dashboard and token usage refreshed':'Dashboard refreshed'):'Changes saved');await updateSnapshot();el('sync-status').textContent=sessionStorage.getItem('dashboard-feedback')}catch(e){el('sync-status').textContent='Request failed: '+e.message}finally{checking=false;document.querySelectorAll('button').forEach(b=>b.disabled=b.dataset.permanentDisabled==='true')}}
+// The browser only reads the local snapshot. The independent worker observes native state.
+setInterval(async()=>{if(checking||document.hidden||!['','#progress','#usage'].includes(location.hash))return;try{const response=await fetch('/snapshot-status',{cache:'no-store'});if(!response.ok)return;const saved=await response.json();if(saved.error)el('sync-status').textContent=saved.error;if(saved.revision&&saved.revision!==data.snapshot_revision)await updateSnapshot()}catch{}},3000);
 async function checkSnapshot(){el('sync-status').textContent='Refreshing dashboard…';await mutate('/refresh',{})}
 el('sync-status').textContent=sessionStorage.getItem('dashboard-feedback')||'';sessionStorage.removeItem('dashboard-feedback');
 const workflows=JSON.parse(el('workflow-data').textContent);
@@ -222,7 +276,7 @@ function estimateFor(snapshot){
  const parts={input:(u.input_tokens-u.cached_input_tokens)*rate.input/1e6,cache:u.cached_input_tokens*rate.cache/1e6,output:u.output_tokens*rate.output/1e6};
  return {rate,parts,total:parts.input+parts.cache+parts.output};
 }
-function decorateModels(){document.querySelectorAll('#usage-cards .usage-card').forEach(card=>{
+function decorateModels(){if(data.chat_usage){renderChatUsage();return;}document.querySelectorAll('#usage-cards .usage-card').forEach(card=>{
  if(card.querySelector('.cost-block'))return;
  const id=card.dataset.taskId||card.querySelector('.id')?.textContent;
  const task=tasks.find(t=>t.id===id),row=data.usage?.chats?.[task?.thread_id];
@@ -258,6 +312,7 @@ function decorateModels(){document.querySelectorAll('#usage-cards .usage-card').
 // Aggregate unique saved sources. A source linked to multiple tasks is kept
 // in a shared group, never allocated arbitrarily to a task or work type.
 function usageStats(taskList,saved,groupBy){
+ if(typeof data!=='undefined'&&data.chat_usage)return reconciledStatistics(taskList,groupBy);
  const sources=new Map(),missing=[];
  for(const task of taskList){const provider=task.execution_provider||task.host;
   const isClaude=provider==='claude_code';
@@ -298,7 +353,7 @@ const palette=['#af5b35','#527b9d','#668568','#9276a7','#b09145','#507d7b','#a76
 function usagePercent(group,key,total){const missing=key==='cost'?group.missingCost:group.missingTokens;return group.tasks<=missing||total<=0?'—':(group[key]/total*100).toFixed(1)+'%';}
 function renderStatistics(){
  const result=usageStats(tasks,data.usage,groupSelect.value);summary.replaceChildren();
- for(const [label,value] of [['Tasks',result.taskCount],['Total tokens',result.tokenSources?usageNumber(result.tokenTotal)+(result.tokenSources<result.sourceCount||result.missingTasks?' (partial)':''):'Not available'],['Estimated token cost · standard API rates',result.costSources?'≈ '+money(result.costTotal)+' USD'+(result.costSources<result.sourceCount||result.missingTasks?' (partial)':''):'Not available']]){const a=text('article','');a.append(text('small',label,'muted'),text('strong',value));summary.append(a)}
+ for(const [label,value] of [['Tasks',result.taskCount],[data.chat_usage&&data.chat_usage.total_tokens===null?'Included tokens':'Total tokens',result.tokenSources?usageNumber(result.tokenTotal)+(result.tokenSources<result.sourceCount||result.missingTasks||data.chat_usage?.partial?' (partial)':''):'Not available'],['Estimated token cost · standard API rates',result.costSources?'≈ '+money(result.costTotal)+' USD'+(result.costSources<result.sourceCount||result.missingTasks||data.chat_usage?.partial?' (partial)':''):'Not available']]){const a=text('article','');a.append(text('small',label,'muted'),text('strong',value));summary.append(a)}
  const key=metric.value,missingKey=key==='cost'?'missingCost':'missingTokens';
  const rows=result.groups.slice().sort((a,b)=>b[key]-a[key]);
  const total=rows.reduce((s,g)=>s+g[key],0),missing=rows.some(g=>g[missingKey]>0);
@@ -315,10 +370,190 @@ function renderStatistics(){
  const percent=text('span',usagePercent(g,key,total),'chart-percent');item.append(swatch,label,value,percent);legend.append(item)}body.append(ring,legend);chart.append(body);
  }
  const stale=Object.values(data.usage?.chats||{}).some(r=>r.error);
- note.textContent=(stale?'Some values could not be updated. ':'')+(key==='cost'?'Cost estimated using standard API rates. ':'')+(missing?rows.reduce((n,g)=>n+g[missingKey],0)+' task(s) not included: '+(key==='cost'?'cost':'usage')+' unavailable. Percentages use available values. ':'')+(groupSelect.value==='type'&&rows.some(g=>g.name==='Uncategorized')?'Uncategorized: no task type recorded.':'');note.hidden=!note.textContent;
+ note.textContent=(stale?'Some values could not be updated. ':'')+(key==='cost'?'Cost estimated using standard API rates. ':'')+(missing?rows.reduce((n,g)=>n+g[missingKey],0)+(data.chat_usage?' source(s) not included: ':' task(s) not included: ')+(key==='cost'?'cost':'usage')+' unavailable. Percentages use available values. ':'')+(groupSelect.value==='type'&&rows.some(g=>g.name==='Uncategorized')?'Uncategorized: no task type recorded.':'');if(data.chat_usage){note.textContent=data.chat_usage.notice+' Charts show included sources only. '+note.textContent;const details=text('details','');details.append(text('summary','Source inclusion and exclusions'));for(const source of data.chat_usage.sources)details.append(sourceObservation(source));chart.append(details)}note.hidden=!note.textContent;
 }
 function setUsageView(stats){try{sessionStorage.setItem('usage-view-'+data.workspace_id,stats?'statistics':'details')}catch{};el('usage-cards').hidden=stats;el('usage-sort').closest('.filters').hidden=stats;statistics.hidden=!stats;listButton.setAttribute('aria-selected',String(!stats));statsButton.setAttribute('aria-selected',String(stats));listButton.tabIndex=stats?-1:0;statsButton.tabIndex=stats?0:-1;if(stats)renderStatistics()}
 listButton.onclick=()=>setUsageView(false);statsButton.onclick=()=>setUsageView(true);groupSelect.onchange=renderStatistics;metric.onchange=renderStatistics;
 for(const b of [listButton,statsButton])b.onkeydown=e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const next=e.key==='Home'?listButton:e.key==='End'?statsButton:b===listButton?statsButton:listButton;setUsageView(next===statsButton);next.focus()}};
 let restoreStats=false;try{restoreStats=sessionStorage.getItem('usage-view-'+data.workspace_id)==='statistics'}catch{}setUsageView(restoreStats);
 </script>
+
+<style>
+.chat-history{margin:12px 0}.chat-history label{display:block;margin:10px 0}.chat-history input{display:block;width:100%;max-width:560px;padding:8px}.chat-link,.usage-source{border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}.chat-history .chat-link{border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin:12px 0}.chat-history .chat-link>details{border-top:0;margin-top:8px;padding-top:0}.chat-link h4{margin:0 0 8px}.chat-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:16px}.chat-primary{display:inline-block;margin-left:12px;font-size:12px;font-weight:600;color:var(--muted)}.chat-feedback:empty{display:none}
+</style>
+
+<!-- Local approved compact dashboard layout -->
+<style id="compact-preview">
+#tasks .tasks{display:block!important;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fff);overflow:hidden}
+#tasks .tasks>article{display:grid!important;grid-template-columns:minmax(250px,1.15fr) minmax(200px,1fr) 220px;column-gap:24px;row-gap:5px;padding:16px!important;margin:0!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;min-height:0!important;box-shadow:none!important}
+#tasks .tasks>article:last-child{border-bottom:0!important}
+#tasks article>h3{grid-column:1;grid-row:1;margin:0!important;font-size:15px!important;line-height:1.5}
+#tasks article>.row{grid-column:1;grid-row:2;justify-content:flex-start!important;gap:10px;font-size:11px!important;flex-wrap:wrap}
+#tasks article>small{grid-column:1;grid-row:3;margin:0!important;color:var(--muted);font-size:11px}
+#tasks article>p{grid-column:2;grid-row:1 / span 3;margin:0!important;background:transparent!important;border:0!important;padding:0!important;align-self:center;font-size:12px;line-height:1.6}
+#tasks article>.task-actions{grid-column:3;grid-row:1 / span 3;margin:0!important;padding:0!important;border:0!important;align-self:center;gap:10px!important;flex-wrap:wrap}
+#tasks article>.task-actions button{padding:7px 9px!important;font-size:11px}
+#tasks article>.task-actions a{margin:0!important;font-size:12px}
+#tasks article>details{grid-column:1 / -1;grid-row:4;margin:4px 0 0!important;padding:6px 0 0!important}
+#tasks article>details:not([open]){border:0!important;padding:0!important}
+#tasks article>details summary{font-size:11px!important}
+#stats{padding:16px 0!important;min-height:0!important}
+#stats .stat{display:flex!important;align-items:baseline!important;justify-content:flex-start!important;gap:12px!important;padding:0 20px!important;min-height:0!important}
+#stats .stat b{font-size:25px!important;margin:0!important}
+@media(max-width:850px){#tasks .tasks>article{grid-template-columns:1fr 180px}#tasks article>p{grid-column:1;grid-row:4}#tasks article>.task-actions{grid-column:2;grid-row:1 / span 4}#tasks article>details{grid-row:5}#stats .stat{padding:0 8px!important}}
+@media(max-width:520px){#tasks .tasks>article{display:flex!important;flex-direction:column}#tasks article>.task-actions{align-self:stretch;margin-top:8px!important}}
+</style><script>
+(()=>{
+const compact=new URLSearchParams(location.search).get('view')!=='cards';
+if(!compact)document.getElementById('compact-preview').remove();
+const tidy=()=>{if(!compact)return;document.querySelectorAll('#tasks article').forEach(a=>{const h=a.querySelector('h3');if(!h||h.dataset.fullTitle)return;h.dataset.fullTitle=h.textContent;h.title=h.textContent;let title=h.textContent.replace(/^T\d{8}-\d+(?:-[A-Z]+)?-/,'');const kind=a.querySelector(':scope > small:not(.example-label)')?.textContent;if(kind&&title.startsWith(kind+'-'))title=title.slice(kind.length+1);h.textContent=title})};
+tidy();new MutationObserver(tidy).observe(document.getElementById('tasks'),{childList:true,subtree:true});
+})();
+</script><style>
+#tasks .tasks>article.first-compact{display:block!important;padding:0!important;border-bottom:1px solid var(--line)!important}
+#tasks .first-columns,#tasks .first-row{display:grid;grid-template-columns:minmax(220px,1.15fr) 100px minmax(200px,1fr) 70px;gap:24px;align-items:center}
+#tasks .first-columns{background:#f0f1ec;padding:11px 18px;font-size:11px;color:#777d72}
+#tasks .first-row{padding:17px 18px;min-height:92px}
+#tasks .first-name{font-weight:600;line-height:1.5;font-size:14px}
+#tasks .first-meta{display:flex;gap:9px;align-items:center;margin-top:6px;color:var(--muted);font-size:11px;flex-wrap:wrap}
+#tasks .first-id{font-family:ui-monospace,SFMono-Regular,monospace;color:#8a8e85}
+#tasks .first-next{font-size:12px;line-height:1.65;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#tasks .first-expand{background:none;border:1px solid var(--line);color:var(--muted);border-radius:6px;padding:7px 9px;font-size:12px;box-shadow:none}
+#tasks .first-detail{padding:16px 18px;background:#f7f8f3;border-top:1px dashed var(--line);font-size:12px;line-height:1.8;overflow-wrap:anywhere}
+#tasks .first-detail[hidden]{display:none!important}
+#tasks .first-detail .task-actions{display:flex;gap:16px;align-items:center}
+@media(max-width:760px){#tasks .first-columns{display:none}#tasks .first-row{grid-template-columns:1fr auto;gap:10px}#tasks .first-next{grid-column:1}#tasks .first-expand{grid-column:2;grid-row:2}}
+</style><script>
+(()=>{
+if(new URLSearchParams(location.search).get('view')==='cards')return;
+const root=document.getElementById('tasks');
+const convert=()=>{
+ root.querySelectorAll('.tasks').forEach(grid=>{
+  if(!grid.querySelector('.first-columns')){let head=document.createElement('div');head.className='first-columns';['Task','Status','Next step','Details'].forEach(x=>{let a=document.createElement('span');a.textContent=x;head.append(a)});grid.prepend(head)}
+ });
+ root.querySelectorAll('article:not(.first-compact)').forEach(a=>{
+  const h=a.querySelector('h3'),oldrow=a.querySelector('.row'),pill=a.querySelector('.pill'),id=a.dataset.taskId,kind=a.querySelector(':scope > small:not(.example-label)'),next=a.querySelector(':scope > p'),detail=a.querySelector('details'),actions=a.querySelector('.task-actions');
+  if(!h||!oldrow)return;
+  const host=oldrow.textContent.replace(id,'').replace(pill?.textContent||'','').replace('●','').trim();
+  const row=document.createElement('div');row.className='first-row';
+  const title=document.createElement('div'),name=document.createElement('div');name.className='first-name';name.textContent=h.textContent;name.title=h.dataset.fullTitle||h.textContent;
+  const meta=document.createElement('div');meta.className='first-meta';[id,kind?.textContent,host].filter(Boolean).forEach((text,i)=>{if(i){let sep=document.createElement('span');sep.textContent='·';meta.append(sep)}let el=document.createElement('span');el.textContent=text;if(i===0)el.className='first-id';meta.append(el)});title.append(name,meta);
+  const status=document.createElement('div');if(pill)status.append(pill);
+  const nextText=document.createElement('div');nextText.className='first-next';nextText.textContent=(next?.textContent||'').replace(/^Next step:\s*/,'');nextText.title=nextText.textContent;
+  const btn=document.createElement('button');btn.className='first-expand';btn.textContent='Expand ↓';btn.setAttribute('aria-expanded','false');
+  const box=document.createElement('div');box.className='first-detail';box.dataset.taskDetails='true';box.hidden=!detail?.open;btn.textContent=box.hidden?'Expand ↓':'Collapse ↑';btn.setAttribute('aria-expanded',String(!box.hidden));
+  if(next){const full=next.cloneNode(true);box.append(full)}
+  if(detail){Array.from(detail.children).filter(x=>x.tagName!=='SUMMARY').forEach(x=>box.append(x))}
+  if(actions)box.append(actions);
+  for(const extra of [...a.children]){if(![h,oldrow,kind,next,detail,actions].includes(extra))box.append(extra)}
+  btn.onclick=()=>{box.hidden=!box.hidden;btn.textContent=box.hidden?'Expand ↓':'Collapse ↑';btn.setAttribute('aria-expanded',String(!box.hidden))};
+  row.append(title,status,nextText,btn);a.classList.add('first-compact');a.replaceChildren(row,box);
+ });
+};convert();new MutationObserver(convert).observe(root,{childList:true,subtree:true});
+})();
+</script><style id="first-design-isolated-fix">
+/* Explicit scoped sizes prevent the original dashboard's general button,
+   article and typography rules from leaking into the first compact design. */
+#tasks .tasks{gap:0!important;overflow:hidden;background:#fff!important;border:1px solid #e3e5de!important;border-radius:10px!important}
+#tasks .first-columns,#tasks .first-row{box-sizing:border-box!important;width:100%!important;display:grid!important;grid-template-columns:minmax(0,1.15fr) 100px minmax(0,1fr) 86px!important;gap:24px!important;align-items:center!important;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif!important}
+#tasks .first-columns{margin:0!important;padding:11px 18px!important;background:#f0f1ec!important;font-size:11px!important;font-weight:400!important;line-height:16px!important;color:#777d72!important}
+#tasks .first-row{margin:0!important;padding:17px 18px!important;min-height:92px!important;background:#fff!important;line-height:normal!important}
+#tasks .first-row>div{min-width:0!important}
+#tasks .first-name{font-size:14px!important;font-weight:600!important;line-height:1.5!important;letter-spacing:normal!important;color:#252925!important;overflow-wrap:anywhere}
+#tasks .first-meta{font-size:11px!important;line-height:16px!important;gap:9px!important;color:#767b74!important;margin-top:6px!important}
+#tasks .first-next{font-size:12px!important;line-height:1.65!important;color:#62685e!important;letter-spacing:normal!important}
+#tasks .first-row .pill{display:inline-flex!important;align-items:center!important;font-size:11px!important;font-weight:400!important;line-height:16px!important;padding:5px 8px!important;border-radius:5px!important;white-space:nowrap!important}
+#tasks .first-row .pill[data-status="running"]{background:#f6ece0!important;color:#895833!important}
+#tasks .first-row .pill:before{font-size:7px!important;margin-right:6px!important}
+#tasks button.first-expand{box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:0!important;height:32px!important;width:86px!important;min-width:0!important;margin:0!important;padding:7px 9px!important;white-space:nowrap!important;word-break:normal!important;line-height:16px!important;font:400 12px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;border:1px solid #e0e4d9!important;border-radius:6px!important;box-shadow:none!important;background:transparent!important;color:#626b59!important;transform:none!important}
+#tasks button.first-expand:hover{background:#eef1e7!important;border-color:#d0d8c6!important}
+#tasks article.first-compact{margin:0!important;background:#fff!important;border-bottom:1px solid #eceee8!important}
+#tasks article.first-compact:last-child{border-bottom:0!important}
+@media(max-width:760px){#tasks .first-columns{display:none!important}#tasks .first-row{grid-template-columns:minmax(0,1fr) 100px!important;gap:10px!important}#tasks .first-next{grid-column:1!important}#tasks .first-expand{grid-column:2!important;grid-row:2!important}}
+</style><style id="compact-responsive-polish">
+#tasks .first-columns,#tasks .first-row{grid-template-columns:minmax(0,.85fr) 100px minmax(0,1.35fr) 86px!important;gap:20px!important}
+#tasks .first-row{min-height:80px!important;padding:13px 18px!important}
+@media(max-width:1000px) and (min-width:761px){#tasks .first-columns,#tasks .first-row{grid-template-columns:minmax(0,1fr) 94px minmax(0,1.1fr) 86px!important;gap:16px!important}}
+@media(max-width:760px){
+#tasks .first-columns{display:none!important}
+#tasks .first-row{grid-template-columns:minmax(0,1fr) 100px!important;grid-template-rows:auto auto!important;gap:12px 16px!important;padding:15px 18px!important;align-items:start!important}
+#tasks .first-row>div:first-child{grid-column:1!important;grid-row:1!important}
+#tasks .first-row>div:nth-child(2){grid-column:2!important;grid-row:1!important;justify-self:end!important;align-self:start!important}
+#tasks .first-next{grid-column:1!important;grid-row:2!important;align-self:center!important}
+#tasks button.first-expand{grid-column:2!important;grid-row:2!important;justify-self:end!important;align-self:center!important}
+#tasks .first-meta{gap:6px!important}
+}
+</style>
+<style id="v2-compact-secondary">
+#usage-cards:not([hidden]),#workflow-list{display:block;}
+#usage-cards .v2-item,#workflow-list .v2-item{padding:0!important;margin:0;border-radius:0;box-shadow:none;border:1px solid var(--line)!important;border-bottom:0!important;background:var(--surface)}
+#usage-cards .v2-item:first-child,#workflow-list .v2-item:first-child{border-radius:8px 8px 0 0}
+#usage-cards .v2-item:last-child,#workflow-list .v2-item:last-child{border-bottom:1px solid var(--line)!important;border-radius:0 0 8px 8px}
+.v2-summary{display:grid;gap:20px;align-items:center;padding:18px 20px;min-width:0}
+#usage-cards .v2-summary{grid-template-columns:minmax(0,1.8fr) minmax(110px,.65fr) minmax(130px,.8fr) 105px 86px}
+#workflow-list .v2-summary{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 125px 140px}
+.v2-summary>*{min-width:0}.v2-summary h3{margin:0 0 5px!important;font-size:14px!important;line-height:1.5!important;overflow-wrap:anywhere}
+.v2-meta,.v2-label{font-size:11px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}.v2-meta{display:block}.v2-label{display:block;margin-bottom:4px}
+.v2-value{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.v2-purpose{font-size:13px;line-height:1.7;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.v2-status{font-size:12px;line-height:1.6}.v2-status .pill{white-space:normal}
+.v2-actions{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+#usage-cards .v2-toggle,#workflow-list .v2-toggle,#workflow-list .v2-actions>button{font-size:12px!important;font-weight:500!important;line-height:18px!important;padding:7px 10px!important;min-height:34px!important;margin:0!important;white-space:nowrap}
+.v2-expanded{padding:4px 20px 20px;border-top:1px solid var(--line)}
+.v2-expanded[hidden]{display:none!important}.v2-expanded pre{max-height:500px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.v2-expanded .usage-breakdown{max-width:520px}.v2-expanded .cost-block{max-width:700px}.v2-warning{padding:0 20px 14px;font-size:12px;color:var(--muted)}
+.v2-expanded>p,.v2-expanded>small{display:block;font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+@media(max-width:1050px){#usage-cards .v2-summary{grid-template-columns:minmax(0,1.3fr) 110px 130px 90px 80px;gap:12px}#workflow-list .v2-summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 100px 130px;gap:14px}}
+@media(max-width:760px){#usage-cards .v2-summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 90px;gap:15px 12px;padding:16px}#usage-cards .v2-title{grid-column:1/3}#usage-cards .v2-status{grid-column:3;grid-row:1}#usage-cards .v2-token{grid-column:1;grid-row:2}#usage-cards .v2-cost{grid-column:2;grid-row:2}#usage-cards .v2-toggle{grid-column:3;grid-row:2;align-self:end}#workflow-list .v2-summary{grid-template-columns:minmax(0,1fr) 130px;gap:12px;padding:16px}#workflow-list .v2-title{grid-column:1;grid-row:1}#workflow-list .v2-status{grid-column:2;grid-row:1}#workflow-list .v2-purpose{grid-column:1;grid-row:2}#workflow-list .v2-actions{grid-column:2;grid-row:2}.v2-expanded{padding:4px 16px 16px}}
+</style>
+<script>
+(()=>{
+const mk=(tag,cls,txt)=>{const e=document.createElement(tag);e.className=cls||'';if(txt)e.textContent=txt;return e};
+let serial=0;
+function toggle(panel,label='Expand'){const b=mk('button','v2-toggle',label+' ↓');b.type='button';panel.id='v2-detail-'+(++serial);b.setAttribute('aria-controls',panel.id);b.setAttribute('aria-expanded','false');b.onclick=()=>{panel.hidden=!panel.hidden;b.setAttribute('aria-expanded',String(!panel.hidden));b.textContent=panel.hidden?label+' ↓':'Collapse ↑'};return b}
+function usage(){document.querySelectorAll('#usage-cards .usage-card:not(.v2-item)').forEach(a=>{
+ if(!a.querySelector('.cost-block'))return;a.classList.add('v2-item');
+ const children=[...a.children],h=a.querySelector('h3'),head=a.querySelector('.row'),id=head.querySelector('.id').textContent,badge=head.querySelector('.pill'),cost=a.querySelector('.cost-block'),lines=cost.querySelectorAll('.model-line'),model=lines[0].querySelector('strong').textContent,price=lines[1].querySelector('strong').textContent,total=a.querySelector('.usage-total b')?.textContent||'Not available';
+ const originalTitle=h.textContent;const shortTitle=originalTitle.replace(/^T\d{8}-\d+(?:-[A-Z]+)?-[^-]+-/, '');h.textContent=shortTitle;h.title=originalTitle;const row=mk('div','v2-summary'),title=mk('div','v2-title');title.append(h,mk('small','v2-meta',id+' · '+model));
+ const metric=(cls,label,value)=>{const e=mk('div',cls);e.append(mk('span','v2-label',label),mk('div','v2-value',value));return e};
+ const status=mk('div','v2-status');status.append(badge);const panel=mk('div','v2-expanded');panel.hidden=true;
+ const warnings=mk('div','v2-warning');for(const c of children){if(c===head||c===h)continue;if(c.matches('.usage-caption,.usage-message'))warnings.append(c);else panel.append(c)}
+ row.append(title,metric('v2-token','Total tokens',total),metric('v2-cost','Estimated cost · API rates',price),status,toggle(panel));a.replaceChildren(row);if(warnings.children.length)a.append(warnings);a.append(panel);
+})}
+usage();new MutationObserver(usage).observe(document.getElementById('usage-cards'),{childList:true});
+document.querySelectorAll('#workflow-list>article').forEach(a=>{
+ const c=[...a.children],id=c[0],h=c[1],purpose=c[2],source=c[3],ready=c[4],trial=c[5],run=c[6],details=c[7];a.classList.add('v2-item');
+ const row=mk('div','v2-summary'),title=mk('div','v2-title');title.append(h,mk('small','v2-meta',id.textContent+' · '+source.textContent));
+ const status=mk('div','v2-status',ready.textContent.startsWith('Requirements checked')?'Requirements checked':ready.textContent.startsWith('Setup needed')?'Setup needed':'Not checked');status.title=ready.textContent;
+ const panel=mk('div','v2-expanded');panel.hidden=true;panel.append(purpose,ready,trial,...[...details.children].filter(e=>e.tagName!=='SUMMARY'));
+ const actions=mk('div','v2-actions');actions.append(run,toggle(panel,'View workflow'));row.append(title,mk('div','v2-purpose',purpose.textContent),status,actions);a.replaceChildren(row,panel);
+});
+})();
+</script>
+
+<style id="v2-column-headers">
+#usage-cards .v2-columns,#workflow-list .v2-columns{background:#f0f1ec;color:#777d72;font-size:11px;line-height:16px;padding:11px 20px;border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0}
+#usage-cards .v2-summary .v2-label{display:none}
+#usage-cards .v2-columns+.v2-item,#workflow-list .v2-columns+.v2-item{border-radius:0}
+@media(max-width:760px){#usage-cards .v2-columns,#workflow-list .v2-columns{display:none}#usage-cards .v2-summary .v2-label{display:block}#usage-cards .v2-columns+.v2-item,#workflow-list .v2-columns+.v2-item{border-radius:8px 8px 0 0}}
+</style>
+<script>
+(()=>{
+function header(id,labels){const root=document.getElementById(id);const insert=()=>{if(root.querySelector('.v2-columns')||!root.querySelector('.v2-item'))return;const row=document.createElement('div');row.className='v2-summary v2-columns';for(const label of labels){const cell=document.createElement('span');cell.textContent=label;row.append(cell)}root.prepend(row)};insert();new MutationObserver(insert).observe(root,{childList:true})}
+header('usage-cards',['Task / Model','Total tokens','Estimated cost · API rates','Status','Details']);
+header('workflow-list',['Workflow','Purpose','Readiness','Actions']);
+})();
+</script>
+
+<style id="usage-wide-spacing-polish">
+@media(min-width:1051px){
+#usage-cards .v2-summary{grid-template-columns:minmax(0,1.35fr) minmax(120px,.65fr) minmax(165px,.85fr) 105px 86px;gap:24px}
+}
+@media(min-width:761px){
+#usage-cards .v2-item>.v2-summary{padding-top:15px;padding-bottom:15px}
+#usage-cards .v2-item:has(>.v2-warning)>.v2-summary{padding-bottom:6px}
+#usage-cards .v2-warning{padding-top:0;padding-bottom:13px;line-height:1.5}
+#usage-cards .v2-warning .usage-caption,#usage-cards .v2-warning .usage-message{margin:0;padding-top:0;font-size:11px;line-height:1.5}
+#usage-cards .v2-value{font-size:14px}
+}
+</style>

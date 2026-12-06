@@ -1,0 +1,16 @@
+{
+  "name": "crews-bot-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Electron shell for the shared Crews Bot Dashboard",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "package": "electron-packager . \"Crews Bot Candidate\" --platform=darwin --out=out --overwrite --extra-resource=../dashboard --ignore=\"^/out($|/)\""
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "@electron/packager": "^19.0.0"
+  }
+}

@@ -81,7 +81,7 @@ predecessor are recorded explicitly; old outputs remain available in Dashboard.
   Text output is limited to 12 KB; transcript reading to 8 MiB. Files retain the
   existing supported types and 2 MiB per-file limit. Unsupported output stays
   unresolved rather than being silently discarded.
-- No page reply box, automatic polling, authoritative billing, external-session
+- No authoritative billing, external-session
   import or multi-machine ownership guarantee is included.
 
 ### Visible Claude Terminal on dispatch
@@ -105,3 +105,7 @@ When the user asks for progress or results, immediately run the returned status_
 Result queries and Dashboard Refresh collect usage only from explicitly registered main-session transcripts. The saved `claude-usage.json` contains numeric counters, model identifiers and collection metadata, never conversation text. Rendering reads the saved snapshot without scanning unrelated chats.
 
 Message IDs deduplicate repeated assistant blocks and copied history. Monotonic streaming counters retain the latest value; conflicting or incomplete records remain unavailable (a previous valid snapshot is kept with an error). Input totals include uncached input, cache reads and cache creation; output is added once. Details and Statistics use the same saved values. These are provider-reported transcript counters, not an authoritative bill; subagent calls and unrecorded activity may be absent. Gateway model names are reported as recorded, not assumed to identify an underlying model. No Claude Code price estimate is applied until a trustworthy rate and model mapping are configured.
+
+## Dashboard continuation
+
+[SYNCHRONIZATION.md](SYNCHRONIZATION.md) adds automatic native observation and the Task details reply queue. A delivered but unaccepted version can be explicitly revised with its manifest basis; v1 is never silently accepted. Observation cannot launch, attach or generate an agent-view summary. The isolated JSON observer is currently supported on macOS.

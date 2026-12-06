@@ -195,19 +195,19 @@ class ClaudeTests(unittest.TestCase):
         self.assertEqual(task['status'],'done')
     def test_unknown_state_and_missing_session_not_done(self):
         self.run_task(self.spec());self.native.sessions[0]['state']='future-state';collect(self.w,'a',self.native)
-        self.assertEqual(self.task()['status'],'unknown')
-        self.native.sessions=[];collect(self.w,'a',self.native);self.assertEqual(self.task()['status'],'unknown')
+        self.assertEqual(self.task()['status'],'running');self.assertTrue(active(self.task())['claude'].get('error') or active(self.task())['phase']=='unknown')
+        self.native.sessions=[];collect(self.w,'a',self.native);self.assertEqual(self.task()['status'],'running');self.assertTrue(active(self.task())['claude'].get('error') or active(self.task())['phase']=='unknown')
     def test_permission_failure_and_stopped(self):
         self.run_task(self.spec())
         for state in ['blocked','failed','stopped']:
             self.native.sessions[0]['state']=state;collect(self.w,'a',self.native)
-            self.assertEqual(self.task()['status'],'blocked');self.assertIn(state,self.task()['next'])
+            self.assertEqual(self.task()['status'],'running');self.assertEqual(active(self.task())['phase'],'blocked');self.assertIn(state,self.task()['next'])
     def test_export_hides_private_binding(self):
         self.run_task(self.spec());view=display(self.task(),self.w)
         self.assertNotIn(str(self.root),json.dumps(view));self.assertIn('Claude Code',json.dumps(view))
     def test_wrong_native_identity_and_directory(self):
         self.run_task(self.spec());self.native.sessions[0]['sessionId']=str(uuid.uuid4());collect(self.w,'a',self.native)
-        self.assertEqual(self.task()['status'],'unknown')
+        self.assertEqual(self.task()['status'],'running');self.assertTrue(active(self.task())['claude'].get('error') or active(self.task())['phase']=='unknown')
     def test_files_confined_and_tamper_reopens(self):
         s=self.spec();s['output_files']=['../private.txt']
         with self.assertRaises(ValueError):self.run_task(s)
@@ -225,9 +225,9 @@ class ClaudeTests(unittest.TestCase):
     def test_missing_output_and_symlink_cannot_complete(self):
         s=self.spec();s['output_files']=['missing.txt'];self.run_task(s)
         self.native.sessions[0]['state']='done';collect(self.w,'a',self.native)
-        self.assertEqual(self.task()['status'],'unknown')
+        self.assertEqual(self.task()['status'],'running');self.assertTrue(active(self.task())['claude'].get('error') or active(self.task())['phase']=='unknown')
         (Path(s['cwd'])/'missing.txt').symlink_to(self.path)
-        collect(self.w,'a',self.native);self.assertEqual(self.task()['status'],'unknown')
+        collect(self.w,'a',self.native);self.assertEqual(self.task()['status'],'running');self.assertTrue(active(self.task())['claude'].get('error') or active(self.task())['phase']=='unknown')
     def test_permission_and_scope_change_rejected_on_continue(self):
         self.run_task(self.spec());self.finish()
         self.native.sessions[0]['status']='waiting'

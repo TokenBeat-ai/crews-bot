@@ -1,6 +1,6 @@
 # Dashboard
 
-A local web page that shows saved task records and your workflows. It does not run models, monitor conversations or start work. Terminology: [terminology](../general/terminology.md).
+A local web page that shows saved task records and your workflows. The running service observes registered native executions and dispatches only explicit user replies. Observation itself never calls a model. See [native synchronization](SYNCHRONIZATION.md). Terminology: [terminology](../general/terminology.md).
 
 ## Run it
 
@@ -14,7 +14,8 @@ To render without serving, use `render_dashboard.py` (same arguments, `--output`
 
 ## Behavior
 
-- **One status per task.** Internal statuses map to what users see: `running` → In progress; `review`, `blocked`, `waiting` → Pending; `waiting` with `has_started: false` and no `started_at` → Not started; `done` → Completed; `unknown` → Needs verification; `cancelled` → Cancelled. Review, missing input or external waits go into the next step, not into extra statuses.
+- **All tasks** use exactly Not started, In progress, Pending and Completed. Pending includes review, input/permission waits and unknown/failure cases; Next step/details retain the specific reason. Acceptance remains explicit.
+- **Automatic native observation** runs independently of the browser. Task details provides a durable reply queue; old results and unsent drafts survive updates.
 - **Refresh** retrieves matching results for registered direct Grok tasks when connected and registered native Claude tasks, runs configured Codex local usage collection, then renders saved records. It never sends a new task or calls a model. Ordinary browser reload only displays the saved page.
 - **Remove from dashboard** deletes the task record from view (a backup is written next to `tasks.json`). It does not stop work or delete outputs. The dashboard cannot mark tasks complete; the coordinator does that after verifying outputs.
 - **Getting started** opens automatically for an empty workspace the first time. The choice is remembered per workspace in the browser.
@@ -76,3 +77,7 @@ See [CLAUDE-CLI.md](CLAUDE-CLI.md) for explicit task launch, native background e
 ```sh
 python3 -m unittest discover -s dashboard/tests
 ```
+
+## Task–Chat relationships
+
+See [TASK-CHATS.md](TASK-CHATS.md) for explicit history links, primary navigation, safe queued replies, migration and shared usage reconciliation. This capability does not authorize native dispatch or live data migration.

@@ -50,7 +50,10 @@ def start(skill, root=None, port=None):
                     proc.terminate(); proc.wait(timeout=5)
             if selected is None: raise RuntimeError('Dashboard failed to start; inspect dashboard-server.log')
         runtime.write_text(json.dumps({'port': selected}) + '\n')
-    return {'root': str(root), 'router': str(router), 'getting_started': str(current / 'general/getting-started.md'), 'workflows': str(workspace / 'workflows.json'), 'tasks': str(workspace / 'tasks.json'), 'local_entry': config.get('local_entry') if str(root) == config['root'] else None, 'url': f'http://127.0.0.1:{selected}/dashboard.html', 'reused': reused}
+    sys.path.insert(0, str(current / 'dashboard'))
+    from coordinator_entry import view
+    entry = view(workspace)
+    return {'entry_method': str(current / 'general/coordinator-entry.md'), 'coordinator_entry': entry, 'coordinator_cli': str(current / 'dashboard/coordinator_entry.py'), 'workspace': str(workspace), 'opening': {'service': 'ready', 'panel': 'not_requested', 'visibility': 'unverified'}, 'root': str(root), 'router': str(router), 'getting_started': str(current / 'general/getting-started.md'), 'workflows': str(workspace / 'workflows.json'), 'tasks': str(workspace / 'tasks.json'), 'local_entry': config.get('local_entry') if str(root) == config['root'] else None, 'url': f'http://127.0.0.1:{selected}/dashboard.html', 'reused': reused}
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(); p.add_argument('--root'); p.add_argument('--port', type=int); a = p.parse_args()

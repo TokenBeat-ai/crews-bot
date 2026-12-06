@@ -17,11 +17,16 @@ from execution_records import display as execution_display
 D = Path(__file__).resolve().parent
 
 def main_status(task):
-    status = task['status']
-    if status == 'running': return 'running'
-    if status in {'done', 'cancelled', 'unknown'}: return status
-    if status == 'waiting' and task.get('started_at') is None and task.get('has_started') is False: return 'not_started'
-    return 'pending'
+    """Business stage only; attention reasons never become review."""
+    status=task['status']
+    if status=='done':return 'done'
+    if status=='review':return 'review'
+    if status=='running':return 'running'
+    if task.get('execution_view'):
+        phase=task['execution_view'].get('phase')
+        if phase in {'reported_complete','review'}:return 'review'
+        if phase in {'prepared','sent','sending'}:return 'not_started'
+    return 'running' if task.get('has_started') or task.get('started_at') else 'not_started'
 
 DEFAULT_IDS = {'001'}
 
@@ -84,7 +89,14 @@ def render(tasks_path, workflows_path, output, workspace_path=None):
         assert task['status'] in {'running', 'waiting', 'blocked', 'review', 'done', 'unknown', 'cancelled'}, 'invalid status'
         for key in ['id', 'title', 'next', 'verified_at', 'evidence']:
             assert isinstance(task.get(key), str), key
+    from coordinator_entry import view as coordinator_view
+    data['coordinator_entry'] = coordinator_view(Path(workspace_path).resolve() if workspace_path else tasks_path.parent)
+    original_tasks={t['id']:t for t in data['tasks']}
     data['tasks'] = [execution_display(t, Path(workspace_path).resolve() if workspace_path else tasks_path.parent) if 'execution' in t else t for t in data['tasks']]
+    from sync_state import decorate
+    decorate(data['tasks'], Path(workspace_path).resolve() if workspace_path else tasks_path.parent)
+    from task_review import decorate as decorate_reviews
+    decorate_reviews(data['tasks'], Path(workspace_path).resolve() if workspace_path else tasks_path.parent)
     data['workspace_id'] = hashlib.sha256(str(Path(workspace_path).resolve() if workspace_path else tasks_path.parent).encode()).hexdigest()[:20]
     for task in data['tasks']:
         task['main_status'] = main_status(task)
@@ -93,6 +105,23 @@ def render(tasks_path, workflows_path, output, workspace_path=None):
     data['usage_pricing'] = PRICING
     data['claude_usage'] = load_claude_usage(Path(workspace_path).resolve() if workspace_path else tasks_path.parent)
     data['grok_usage'] = load_grok_usage(Path(workspace_path).resolve() if workspace_path else tasks_path.parent)
+    from task_chats import view
+    from chat_usage import reconcile
+    from chat_activity import load as load_activity
+    activities=load_activity(Path(workspace_path).resolve() if workspace_path else tasks_path.parent)
+    for task in data['tasks']:
+        task['chat_view']=view(original_tasks[task['id']],activities)
+        from task_resumption import state
+        effective=state(original_tasks[task['id']],activities)
+        if effective!=task['status']:
+            task['status']=effective;task['main_status']=main_status(task)
+            task['next']='A linked Chat is Running.' if effective=='running' else 'All linked Chats are Idle. Review the available results.'
+        if any(link['activity']=='running' for link in task['chat_view']['links']):
+            task['review_view']['ready']=False
+            task['review_view']['reason']='A linked Chat is Running. Wait for it to stop before accepting this delivery.'
+        elif any(link['activity']=='unknown' for link in task['chat_view']['links']):
+            task['next']+=' Some Chat activity is Unknown; the saved Task state is retained.'
+    data['chat_usage']=reconcile(list(original_tasks.values()),data['usage'],data['claude_usage'],archived=data.get('archived_tasks',[]))
     data['workflow_scope'] = workflow_scope
     for w in workflows:
         if w.get('builtin') and w['id'].rsplit('-',1)[-1] not in DEFAULT_IDS:
@@ -123,7 +152,7 @@ def render(tasks_path, workflows_path, output, workspace_path=None):
     data['tasks_revision'] = hashlib.sha256(tasks_path.read_bytes()).hexdigest()
     data['snapshot_generated_at'] = datetime.now(timezone.utc).isoformat()
     data['snapshot_revision'] = hashlib.sha256(encode([data, workflows]).encode()).hexdigest()
-    html = (D / 'template.html').read_text(encoding='utf-8').replace('__TASK_DATA__', encode(data)).replace('__WORKFLOW_DATA__', encode(workflows))
+    html = (D / 'template.html').read_text(encoding='utf-8').replace('__CHAT_UI__',(D / 'chat_ui.js').read_text(encoding='utf-8')).replace('__TASK_DATA__', encode(data)).replace('__WORKFLOW_DATA__', encode(workflows))
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=output.parent, delete=False) as f:
         f.write(html)

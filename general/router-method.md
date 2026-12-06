@@ -29,6 +29,8 @@ A user can request work without first saving a workflow. Save a workflow only wh
 
 ## 3. Arranging execution
 
+**Mandatory for every managed Chat, including descendants:** follow [Derived Chat registration](chat-registration.md) before creating or handing off a Chat. Include that rule in the child instructions and verify registration after creation.
+
 - Check what the host can actually do before promising anything. Capabilities differ by host; see [host support](../docs/hosts.md).
 - If the host can start separate conversations and the user authorized it, create them as the workflow specifies and record the real IDs or links returned by the tool. Never invent a task link.
 - If the host cannot, say so and give a manual hand-off: the exact prompt to paste and where. Only run the work inside the coordinator if the user chooses that.
@@ -54,7 +56,7 @@ When checking progress:
 | Output accepted, next stage authorized | Record acceptance and start the next stage |
 | Needs a user decision | Record it with options and a recommendation; keep other tasks moving |
 
-Scheduled background checks only exist if the host supports them and the user set them up. Loading the coordinator does not start monitoring.
+Host reminders require explicit user setup. Separately, a running Dashboard service observes already registered native tasks without model calls; this does not wake the host coordinator or start business work.
 
 ## 5. Reporting to the user
 
@@ -65,7 +67,7 @@ Scheduled background checks only exist if the host supports them and the user se
 
 ## 6. Recording tasks on the dashboard
 
-The coordinator is the only writer of task records. After registering a task, receiving a hand-off or verifying a result, it updates `tasks.json` and re-renders the dashboard:
+The coordinator owns task records. In a workspace with registered coordinator ownership, children return their creation receipt to the active coordinator. In a legacy workspace without that record, a child may write its relationship only when explicitly designated as the writer, using the same revision-checked relationship API; otherwise it returns the creation receipt for coordinator registration. Do not have both write the same handoff. After registering a task, receiving a hand-off or verifying a result, it updates `tasks.json` and re-renders the dashboard:
 
 ```sh
 python3 dashboard/publish_snapshot.py --tasks <workspace>/tasks.json --workflows <workspace>/workflows.json --output <workspace>/dashboard.html
@@ -102,7 +104,7 @@ Codex is the coordinator and default executor. Dispatch to Grok Bot only when th
 
 Use the exact Bot UUID returned by the account. Register the task through execution_records.py, inspect the revision, then send through grok_cli.py. The CLI persists a message reservation before networking. Never retry an uncertain send: query the saved message with result. Only registered direct tasks are queried by Dashboard Refresh; unregistered Grok work and older UI/Webhook tasks are not automatically discovered or migrated.
 
-Dashboard Refresh retrieves direct Grok progress and files on demand, then renders saved records and preserves existing Codex usage refresh. Browser reload and the snapshot watcher only display saved data. Remote success and downloaded files require coordinator review before local acceptance. Missing results remain missing; changed files need new review. Keep real session identifiers empty when unavailable and use the recorded turn ID only for the matching execution.
+The running Dashboard automatically observes registered native tasks and collects settled output. Manual Refresh supplements this and preserves existing Codex usage refresh. Browser reload and the snapshot watcher only display saved data. Remote success and downloaded files require coordinator review before local acceptance. Missing results remain missing; changed files need new review. Keep real session identifiers empty when unavailable and use the recorded turn ID only for the matching execution.
 
 The earlier Routine and callback routes remain available for already-configured tasks under DIRECT-GROK.md and GROK-RESULTS.md. New explicit Grok assignments should use GROK-CLI.md. Do not configure public callbacks for the direct CLI.
 
@@ -142,3 +144,22 @@ A private workspace/claude-runtime.json with {"gateway_compatibility":true} disa
 The run receipt explicitly reports execution_status, started_confirmed, session_id and observed_at. Terminal visibility is separate. If execution_status is running, tell the user execution is confirmed; never say you cannot know whether Claude started merely because the terminal window cannot be inspected. If waiting_for_permission, report the required native-session decision. Unknown must stay unknown; query the same Task ID without resending.
 
 When the user asks for progress or results, immediately run the returned status_command (claude_cli.py result --task with the registered workspace). It observes the exact session and returns final_response and verified local delivery_artifacts directly to the calling coordinator when available. Read the returned delivery, then report it in the coordinator chat with actual output links and review status. Do not send the user to Dashboard or Terminal just to obtain a result the adapter can return. This query never dispatches or opens a window. Do not wait to completion in the initial dispatch turn unless the user requested it. An ended host chat cannot receive automatic messages through this CLI; no host wake-up or push callback is claimed.
+
+## Managed Codex and Dashboard continuation
+
+For an explicit new Codex CLI executor task, use [CODEX-CLI.md](../dashboard/CODEX-CLI.md) with a dedicated execution directory and registered identity. Do not substitute this route for an arbitrary existing Desktop chat. All three native routes follow [SYNCHRONIZATION.md](../dashboard/SYNCHRONIZATION.md): automatic reads do not call models; page replies are explicit work. Keep current native permissions and separate validated delivery from user acceptance. Return control after dispatch and let the independent service observe.
+
+## Version-specific acceptance and Desktop synchronization (December 5)
+
+Use Not started, In progress, In Review and Completed. Register explicit task completion criteria and reviewer policy. For newly authorized work, propose/use the agreed coordinator review policy and retain any human-approval requirement; old or unconfigured records remain human-reviewed. Use dashboard/task_review.py inspect and action to record policy or current-version acceptance. A user's clear acceptance can be recorded by the coordinator only for the identified current delivery with evidence; chatting alone is not a database update.
+
+The local observer now supports explicitly registered local Codex Desktop chat IDs through native read-only events. It does not support sending Dashboard replies into Desktop chats. Result collection is separate from coordinator review. The built-in review route starts an isolated read-only Codex CLI reviewer under an explicitly authorized policy or user request, never wakes this host chat, and uses model tokens. Human acceptance and ordinary observation do not invoke a model. Refer to dashboard/SYNCHRONIZATION.md for exact budgets and limits.
+
+## Active coordinator ownership and recovery
+
+On explicit startup/resume or handover, follow [Coordinator entry](coordinator-entry.md). Once ownership is registered, use the actual caller Chat identity for all coordinator CLI writes; a retired Chat must return to the active coordinator. Never edit tasks.json directly to bypass the write gates. Dashboard service observations and explicit user actions remain independent of coordinator ownership. Preserve manual/uncertain pins and report opening visibility truthfully.
+## Unified Task status — December 6 simplified rule
+
+Apply [task-status.md](task-status.md) to every Task: any linked Chat Running means In Progress; started work with all linked Chats Idle automatically enters In Review; Unknown preserves saved state. Completed requires authorized acceptance. Pass this rule to child Chats.
+
+Register actual results through dashboard/deliver_task.py as part of normal completion. Missing registration cannot block In Review; it may still prevent version-bound acceptance until real evidence is available. Never claim acceptance from Idle alone.

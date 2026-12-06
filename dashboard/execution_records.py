@@ -91,6 +91,7 @@ def file_bytes(root,relative):
 
 def active(task): return task['execution']['attempts'][-1]
 def project(task):
+    business={k:copy.deepcopy(task[k]) for k in ('status','has_started','next','evidence','verified_at') if k in task}
     a=active(task);task['status']=PHASES[a['phase']]
     task['has_started']=a['phase'] not in {'prepared','sent','sending'}
     task['execution_provider']=a['provider'];task['attempt_id']=a['id'];task['agent_id']=a['agent_id']
@@ -111,20 +112,29 @@ def project(task):
     if a.get('direct'):
         task['evidence']='Direct Grok Bot; '+a['phase']
         if a['phase'] in {'sending','unknown'}:task['next']='Refresh to reconcile the existing message. Do not resend.'
-        elif a['phase'] in {'sent','started'}:task['next']='Refresh dashboard to retrieve Grok progress and results.'
+        elif a['phase'] in {'sent','started'}:task['next']='Progress and results update automatically while the local service runs.'
     if a.get('claude'):
         c=a['claude'];state=c.get('state','unresolved')
         task['evidence']='Native Claude Code; '+state+'; last observed '+c.get('observed_at','not yet observed')
         if c.get('error'): task['next']=c['error']
         elif a['phase'] in {'sending','unknown'}: task['next']='Reconcile the saved Claude dispatch. Do not resend.'
-        elif a['phase']=='started': task['next']='Refresh to observe this registered Claude session.'
+        elif a['phase']=='started': task['next']='Progress and results update automatically while the local service runs.'
         elif a['phase']=='blocked': task['next']=('Waiting for your permission in the Claude Terminal. Review and approve or deny there; do not resend.' if c.get('waiting_reason')=='permission' else 'Native session '+state+'. Open the recorded session to resolve permissions or inspect failure.')
         elif a['phase'] in {'reported_complete','review'}: task['next']='Review the saved Claude result and accept this artifact version.'
         if c.get('terminal')=='foreground_failed_use_dock':
             task['next']+=' Terminal was requested but could not be brought forward. Select Terminal in the Dock.'
         if c.get('terminal') in {'open_failed_use_attach_command','unsupported_use_attach_command'}:
             task['next']+=' Terminal could not be opened. Use Copy terminal command in task details.'
+    if a.get('codex'):
+        task['evidence']='Native Codex CLI; '+a['phase']+'; last observed '+a['codex'].get('observed_at','not yet observed')
+        if a['codex'].get('error'):task['next']=a['codex']['error']
+        elif a['phase']=='blocked':task['next']='Execution stopped or needs attention. Open the recorded Codex session; reconcile before continuing.'
+        elif a['phase'] in {'sent','started'}:task['next']='Progress and results update automatically while the local service runs.'
     task['verified_at']=a.get('accepted_at','')
+    task['execution_notice']=task['next']
+    task.update(business)
+    if a['phase'] in {'blocked','unknown','stop_requested'} or a.get('claude',{}).get('error') or a.get('claude',{}).get('terminal') in {'open_failed_use_attach_command','unsupported_use_attach_command'}:
+        task['next']=task['execution_notice']
 
 
 def manifest_version(a): return digest(canonical(a['artifacts']))
@@ -228,6 +238,8 @@ def import_receipt(data,task,p,root):
         # Only validated, bounded provenance is stored. Raw remote input never enters HTML.
         e['receipts'].append(dict(audit,event_id=event,attempt_id=a['id'],phase=phase,observed_at=p['observed_at'],source=p['source']))
         if manifests and manifests!=a['artifacts']:
+            if task['status'] in {'review','done'} and not task.get('review_delivery') and a['artifacts']:
+                task['review_delivery']={'attempt':a['id'],'artifacts':copy.deepcopy(a['artifacts']),'phase':a['phase'],'source':'preserved prior delivery'}
             a.setdefault('artifact_history',[]).append(a['artifacts'])
             a['artifacts']=manifests
             a.pop('review',None);a.pop('accepted_at',None)
@@ -242,6 +254,9 @@ def import_receipt(data,task,p,root):
     except (ValueError,KeyError,TypeError,OSError): return quarantine('invalid_or_unsafe_receipt')
 
 
+from coordinator_entry import guarded
+
+@guarded(path_is_file=True)
 def mutate(path,revision,action,p):
     path=Path(path).resolve();lock=path.with_suffix('.dashboard.lock');acquired=False
     try:
@@ -249,7 +264,10 @@ def mutate(path,revision,action,p):
         raw=path.read_bytes()
         if digest(raw)!=revision: raise ValueError('Revision conflict: inspect again')
         data=json.loads(raw)
-        if action=='register': result=register(data,p)
+        if action=='relationships':
+            from task_chats import change
+            result=change(data,p)
+        elif action=='register': result=register(data,p)
         else:
             task=next(t for t in data['tasks'] if t['id']==p['target_task'])
             a=active(task)
@@ -266,7 +284,11 @@ def mutate(path,revision,action,p):
                 else:
                     a['review']={'version':version,'reviewer':clean(p['reviewer']),'note':clean(p['note']),'at':now()};a['phase']='review'
                     if not p['note'].strip() or not p['reviewer'].strip(): raise ValueError('Reviewer and evidence note required')
-                project(task);result={'result':a['phase']}
+                project(task)
+                task['review_delivery']={'attempt':a['id'],'artifacts':copy.deepcopy(a['artifacts']),'phase':a['phase'],'source':'explicit local review'}
+                task['status']='done' if action=='accept' else 'review'
+                task['verified_at']=a.get('accepted_at','')
+                result={'result':a['phase']}
             elif action=='decide':
                 d=a['decision']
                 if not d or d['id']!=p['decision_id'] or d['version']!=p['decision_version'] or d.get('resolved'): raise ValueError('Stale decision')
@@ -295,11 +317,14 @@ def display(task,root):
         try:verify_files(root,a)
         except (ValueError,OSError):
             a['phase']='review';a.pop('accepted_at',None)
-            project(t);t['next']='Artifact changed or unavailable. Import and review a new version.'
+            project(t)
+            if t['status']=='done':t['status']='review'
+            t['next']='Artifact changed or unavailable. Import and review a new version.'
     t['execution_view']={'coordinator':'Codex','executor':a['display_name'],'provider':a['provider'],'phase':a['phase'],
         'transport':a.get('transport'),'result_transport':a.get('result_transport'),'locator':a['locator'],'bot_id':a['bot_id'],'session_id':a['remote_session']['id'],'run_id':a['remote_session']['run_id'],
         'executor_url':a['executor_url'],'session_url':a['remote_session']['url'],'observation':a['observation'],
-        'artifact_history':[{'attempt_id':x['id'],'artifacts':x['artifacts']} for x in t['execution']['attempts'][:-1]],
+        'version_number':len(t['execution']['attempts']),
+        'artifact_history':[{'attempt_id':x['id'],'version_number':i+1,'artifacts':x['artifacts']} for i,x in enumerate(t['execution']['attempts'][:-1])],
         'artifacts':a['artifacts'],'artifact_version':manifest_version(a),'decision':a['decision'],
         'attempts':[{'id':x['id'],'dispatch_id':x['dispatch_id'],'provider':x['provider'],'phase':x['phase'],'checkpoint':x['checkpoint'],'prior_may_continue':x['prior_may_continue']} for x in t['execution']['attempts']],
         'quarantine_count':len(t['execution']['quarantine']),'handoff':handoff(t)}
@@ -311,7 +336,7 @@ def display(task,root):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--tasks',type=Path,required=True)
-    parser.add_argument('action',choices=['inspect','handoff','register','import','review','accept','decide'])
+    parser.add_argument('action',choices=['inspect','handoff','register','import','review','accept','decide','relationships'])
     parser.add_argument('--revision');parser.add_argument('--input',type=Path);parser.add_argument('--task')
     args=parser.parse_args()
     if args.action=='inspect':

@@ -47,7 +47,7 @@ def refresh(workspace, tid, config_root=None):
     root = Path(config_root or os.environ.get('CLAUDE_CONFIG_DIR', str(Path.home()/'.claude')))
     data = json.loads((w/'tasks.json').read_bytes())
     task = next(t for t in data['tasks']+data.get('archived_tasks', []) if t['id']==tid)
-    messages = {}; sessions = set()
+    messages = {}; sessions = set(); chat_entries={}
     try:
         for a in task.get('execution', {}).get('attempts', []):
             b = a.get('claude', {})
@@ -57,7 +57,10 @@ def refresh(workspace, tid, config_root=None):
             sessions.add(sid)
             path = root/'projects'/re.sub(r'[^a-zA-Z0-9]', '-', b['cwd'])/(sid+'.jsonl')
             if path.is_symlink() or path.stat().st_size > 8*1024*1024: raise ValueError('unsupported_transcript')
-            for mid, item in parse(path.read_text(), sid).items():
+            session_messages=parse(path.read_text(), sid)
+            if not session_messages:raise ValueError('usage_not_recorded')
+            chat_entries[sid]=dict(snapshot=dict(snapshot(session_messages),source_id='claude-session:'+sid),error=None,task_ids=[tid])
+            for mid, item in session_messages.items():
                 if mid in messages and messages[mid]!=item: raise ValueError('conflicting_copied_usage')
                 messages[mid]=item
         if not messages: raise ValueError('usage_not_recorded')
@@ -73,6 +76,13 @@ def refresh(workspace, tid, config_root=None):
         if entry.get('error') and tid in saved['tasks']:
             entry['snapshot']=saved['tasks'][tid].get('snapshot')
         saved['tasks'][tid]=entry
+        chats=saved.setdefault('chats',{})
+        for sid,row in chat_entries.items():
+            row['task_ids']=sorted(set(row['task_ids']+chats.get(sid,{}).get('task_ids',[])))
+            chats[sid]=row
+        if entry.get('error'):
+            for sid in sessions:
+                if sid in chats and sid not in chat_entries:chats[sid]['error']='usage_unavailable'
         with tempfile.NamedTemporaryFile(mode='w', dir=w, delete=False) as f:
             json.dump(saved, f); f.flush(); os.fsync(f.fileno()); name=f.name
         os.replace(name,w/'claude-usage.json')
@@ -84,7 +94,10 @@ def load(workspace):
         if p.is_symlink() or p.stat().st_size>2*1024*1024: raise ValueError()
         d=json.loads(p.read_text())
         if d.get('schema')!=1 or not isinstance(d.get('tasks'),dict): raise ValueError()
-        for entry in d['tasks'].values():
+        if not isinstance(d.get('chats',{}),dict):raise ValueError()
+        for sid,entry in d.get('chats',{}).items():
+            if str(uuid.UUID(sid))!=sid or not isinstance(entry.get('task_ids'),list) or any(not isinstance(t,str) for t in entry['task_ids']):raise ValueError()
+        for entry in list(d['tasks'].values())+list(d.get('chats',{}).values()):
             s=entry.get('snapshot')
             if s:
                 if s.get('provider')!='claude_code' or any(type(v)!=int or not 0<=v<=2**53-1 for v in s['usage'].values()): raise ValueError()

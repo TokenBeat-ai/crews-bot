@@ -15,7 +15,12 @@ from pathlib import Path
 FIELDS = ('input_tokens','cached_input_tokens','output_tokens','reasoning_output_tokens','total_tokens')
 VERSIONS = {'0.167.0-alpha.3.2','0.169.0-alpha.11.1','0.171.0-alpha.13.2'}
 PROFILE = 'codex-jsonl-total-v1'
-MAX_BYTES = 32 * 1024 * 1024
+MAX_BYTES = 512 * 1024 * 1024
+MAX_LINE_BYTES = 32 * 1024 * 1024
+
+def supported_version(version):
+    # Compatibility is checked against the actual token event schema below.
+    return isinstance(version,str) and re.fullmatch(r'0\.\d+\.\d+(?:-[A-Za-z0-9.]+)?',version) is not None
 UUID = re.compile(r'^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$')
 ERRORS = {'unsupported','malformed','identity','path_denied','permission','missing_source','too_large','source_changed','missing_usage','busy','invalid_snapshot','publication_failed','older_source'}
 WARNINGS = {'task_scope_unknown','overlap_unknown','incomplete_tail','missing_components','discontinuity','cache_write_uninterpreted'}
@@ -49,7 +54,7 @@ def confined(path, root):
     return path
 
 def capture(path, root, chat, version):
-    if version not in VERSIONS: raise UsageError('unsupported')
+    if not supported_version(version): raise UsageError('unsupported')
     path=confined(path,root)
     fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
     with os.fdopen(fd,'rb') as f:
@@ -59,7 +64,8 @@ def capture(path, root, chat, version):
         meta=False; latest=None; warnings=['task_scope_unknown','overlap_unknown']; offset=0
         active_model=None; models=set(); model_complete=True; cumulative_continuous=True
         while True:
-            line=f.readline(MAX_BYTES+1)
+            line=f.readline(MAX_LINE_BYTES+1)
+            if len(line)>MAX_LINE_BYTES:raise UsageError('too_large')
             if not line:break
             offset+=len(line)
             if offset>MAX_BYTES:raise UsageError('too_large')
@@ -117,7 +123,7 @@ def validate(data, workspace=None):
         s=row['snapshot']
         if s is None:continue
         required={'usage','source_at','profile','version','source_id','captured_at','warnings'}
-        if not required<=set(s) or not set(s)<=required|{'models','model_complete','cost_basis'} or s['profile']!=PROFILE or s['version'] not in VERSIONS or not re.fullmatch('[0-9a-f]{64}',s['source_id']):raise UsageError('invalid_snapshot')
+        if not required<=set(s) or not set(s)<=required|{'models','model_complete','cost_basis'} or s['profile']!=PROFILE or not supported_version(s['version']) or not re.fullmatch('[0-9a-f]{64}',s['source_id']):raise UsageError('invalid_snapshot')
         if 'cost_basis' in s and (s['cost_basis']!='current_cumulative' or not s.get('model_complete') or normalize(s['usage'])['status']!='complete'):raise UsageError('invalid_snapshot')
         if 'models' in s or 'model_complete' in s:
             models=s.get('models')
@@ -166,7 +172,8 @@ def refresh(root,allowlist,chat,tasks_path=None):
     selected=config.get('chats',{}).get(chat)
     if not UUID.fullmatch(chat) or (not dynamic and not selected) or config.get('workspace_id')!=workspace_id(root):raise UsageError('identity')
     tasks=json.loads(confined(Path(tasks_path) if tasks_path else root/'tasks.json',root).read_text())['tasks']
-    links=sorted({t['id'] for t in tasks if t.get('thread_id')==chat and t.get('execution_provider',t.get('host'))=='codex'})
+    from task_chats import codex_ids
+    links=sorted({t['id'] for t in tasks if chat in codex_ids(t)})
     if not links or (not dynamic and links!=sorted(selected['task_ids'])):raise UsageError('identity')
     lock=confined(root/'usage.snapshot.lock',root)
     with os.fdopen(os.open(lock,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600),'w') as f:
@@ -219,7 +226,8 @@ def refresh_selected(root, allowlist, tasks_path=None):
         config=json.loads(config_path.read_text())
         if config.get('workspace_id')!=workspace_id(root):raise UsageError('identity')
         records=json.loads(Path(tasks_path or Path(root)/'tasks.json').read_text())['tasks']
-        linked={t.get('thread_id') for t in records if t.get('execution_provider',t.get('host'))=='codex' and isinstance(t.get('thread_id'),str) and UUID.fullmatch(t['thread_id'])}
+        from task_chats import codex_ids
+        linked=set().union(*(codex_ids(t) for t in records))
         if config.get('selection')=='dashboard_tasks':
             selected={cid:{} for cid in sorted(linked)}
         else:

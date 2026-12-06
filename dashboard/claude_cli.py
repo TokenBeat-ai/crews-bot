@@ -14,7 +14,7 @@ import subprocess
 import uuid
 
 from execution_records import (active, canonical, clean, confined, digest, file_bytes,
-                               identity, import_receipt, now, project, register)
+                               identity, import_receipt, now, project, register, verify_files, manifest_version)
 from grok_dispatch import records, find
 from grok_cli import publish
 from claude_usage import refresh as refresh_usage
@@ -26,7 +26,12 @@ class Native:
 
     def run(self, args, cwd):
         # CLI diagnostics may contain private paths or credentials. Never export them.
-        result = subprocess.run([self.executable, *args], cwd=cwd, stdin=subprocess.DEVNULL,
+        command=[self.executable, *args]
+        if args and args[0]=='agents':
+            if sys.platform!='darwin' or not Path('/usr/bin/sandbox-exec').exists():
+                raise ValueError('readonly_observer_sandbox_unavailable')
+            command=['/usr/bin/sandbox-exec','-p','(version 1)(allow default)(deny network*)(deny process-fork)(deny file-write*)',*command]
+        result = subprocess.run(command, cwd=cwd, stdin=subprocess.DEVNULL,
                                 capture_output=True, text=True, timeout=30)
         if result.returncode:
             raise ValueError('native_command_failed_check_trust_auth_and_version')
@@ -109,6 +114,9 @@ class Native:
             text = '\n'.join(x.get('text', '') for x in content if isinstance(x, dict) and x.get('type') == 'text')
             if event.get('type') == 'user' and binding['marker'] in text:
                 matched = True
+                answer = None
+            elif event.get('type') == 'user' and text:
+                matched = False
                 answer = None
             elif matched and event.get('type') == 'assistant' and text and not any(x.get('type') == 'tool_use' for x in content if isinstance(x, dict)):
                 answer = text
@@ -199,6 +207,9 @@ def execution_directory(workspace, spec):
     return target.resolve(strict=True)
 
 
+from coordinator_entry import guarded
+
+@guarded()
 def execute(workspace, spec, revision, native=None):
     w = Path(workspace).resolve()
     native = native or Native()
@@ -243,13 +254,21 @@ def execute(workspace, spec, revision, native=None):
         if existing:
             old = active(existing)
             b = old.get('claude', {})
-            if old['phase'] != 'accepted' or not b.get('session_id') or b.get('error'):
+            if old['phase'] != 'accepted':
+                if old['phase'] not in {'reported_complete','review'} or spec.get('basis_artifact_version') != manifest_version(old):
+                    raise ValueError('validated_revision_basis_required')
+                verify_files(w, old)
+            if not b.get('session_id') or b.get('error'):
                 raise ValueError('review_accept_and_reconcile_before_continuation')
             if b['cwd'] != str(cwd) or b['text_only'] != text_only or old['handoff']['authorization'] != fields['authorization']:
                 raise ValueError('continuation_scope_changed')
             row = validated_row(rows, b)
             if row.get('state') != 'done' or row.get('status') in {'busy', 'waiting'}:
                 raise ValueError('native_target_busy_or_unresolved')
+            if spec.get('basis_artifact_version'):
+                if context_files != b.get('context_files',[]) or output_files != b.get('output_files',[]):
+                    raise ValueError('continuation_permissions_changed')
+                settings = copy.deepcopy(b['session_settings'])
             predecessor = b['session_id']
         for task, a in all_attempts(data):
             if a['dispatch_id'] == did:
@@ -265,7 +284,7 @@ def execute(workspace, spec, revision, native=None):
                  agent_id='claude-local', display_name='Claude Code', **fields,
                  input_version=aid, output_instructions='Return the bounded result and requested files',
                  method='Follow the authorized task scope', locator='Binding pending',
-                 acknowledge_prior_may_continue=bool(existing), checkpoint='Previous delivery accepted', external_actions='No new authorization')
+                 acknowledge_prior_may_continue=bool(existing), checkpoint='Explicit continuation; previous review preserved', external_actions='No new authorization')
         register(data, p)
         task = find(data, tid)
         a = active(task)
@@ -273,9 +292,12 @@ def execute(workspace, spec, revision, native=None):
                            marker='CREWS_DISPATCH_'+did, request_hash=fingerprint,
                            version=version, text_only=text_only, output_files=output_files, context_files=context_files, session_settings=settings,
                            predecessor=predecessor, reserved_at=now(), executable=native.executable,
-                           session_id=None, job_id=None)
+                           session_id=None, job_id=None,
+                           permission_spec={k:copy.deepcopy(spec[k]) for k in ('authorized_write_files','authorized_web_domains','authorized_web_search','gateway_compatibility') if k in spec})
         a['phase'] = 'sending'
         project(task)
+        from task_review import start_work
+        start_work(task,'Authorized Claude dispatch',actor='Claude adapter')
         binding = copy.deepcopy(a['claude'])
     # The business task must be visible even while native launch is still pending.
     publish(w)
@@ -395,7 +417,7 @@ def collect(workspace, tid, native=None):
             if current['phase'] in {'reported_complete','review','accepted'} and (state != 'done' or row.get('status') in {'busy','waiting'}):
                 current['claude']['error'] = 'Native session changed after delivery. Reconcile it before continuing; saved artifact acceptance applies only to its recorded version.'
             if current['phase'] not in {'reported_complete', 'review', 'accepted'}:
-                current['phase'] = {'working':'started', 'blocked':'blocked', 'done':'reported_complete', 'failed':'blocked', 'stopped':'blocked'}[state]
+                current['phase'] = {'working':'started', 'blocked':'blocked', 'done':'unknown', 'failed':'blocked', 'stopped':'blocked'}[state]
             current['observation'] = {'observed_at': now(), 'source': 'executor_report'}
             if text is not None:
                 files = [('result.txt', text.encode())]
@@ -414,7 +436,7 @@ def collect(workspace, tid, native=None):
                 if result['result'] != 'recorded':
                     raise ValueError('result_verification_failed')
             project(task)
-            if current['claude'].get('error'): task['status']='unknown'
+            # Native errors remain execution diagnostics; business status is retained.
         refresh_usage(w, tid)
         return {'task_id': tid, 'result': 'observed', 'state': state, 'session_id': sid}
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):

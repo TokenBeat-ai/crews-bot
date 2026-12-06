@@ -18,3 +18,16 @@ __pycache__/
 claude-runtime.json
 claude-usage.json
 claude-usage.lock
+
+# Private native synchronization state and Codex execution logs
+.dashboard-sync*
+.dashboard-worker.lock
+.codex-runs/
+
+/work/
+/electron/node_modules/
+/electron/out/
+# Workspace coordinator runtime and isolated development fixtures
+coordinator-entry.json
+.coordinator-entry.lock
+/work/

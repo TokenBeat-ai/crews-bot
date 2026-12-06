@@ -126,11 +126,20 @@ def publish(workspace):
     try: render(w/'tasks.json',w/'workflows.json',w/'dashboard.html',workspace_path=w)
     finally:lock.unlink(missing_ok=True)
 
+from coordinator_entry import guarded
+
+@guarded()
 def send(workspace, tid, bot, revision, client):
     w=Path(workspace);path=w/'tasks.json'
     uuid.UUID(bot)
     bots=client.bots()
     if not any(x['agentId']==bot for x in bots): raise ConnectionError('bot_not_in_account')
+    native_rows=client.rpc('ListGrokBotAgentStatuses',{'agentIds':[bot]}).get('statuses',[])
+    native_matches=[x for x in native_rows if x.get('agentId')==bot]
+    if len(native_matches)!=1:raise ConnectionError('native_bot_state_unavailable')
+    live=native_matches[0].get('live',{})
+    if any(live.get(k) for k in ('isRunning','isComposingMessage','currentActivity','awaitingUserResponse')):
+        raise ConnectionError('native_bot_busy')
     baseline=client.rpc('ListGrokBotTranscriptEntries',{'agentId':bot,'limit':1}).get('entries',[])
     cursor=max([int(x['seq']) for x in baseline]+[0])
     with records(path,revision) as data:
@@ -142,11 +151,13 @@ def send(workspace, tid, bot, revision, client):
         for other in data['tasks']:
             if other['id']!=tid and other.get('execution'):
                 old=active(other)
-                if old.get('direct',{}).get('bot')==bot and old['phase'] not in ('accepted','blocked'): raise ConnectionError('bot_has_unresolved_task')
+                if old.get('direct',{}).get('bot')==bot and old['phase'] not in ('accepted','review','reported_complete'): raise ConnectionError('bot_has_unresolved_task')
         text='Execute this authorized task. Return substantive results and requested attachments in this conversation. Do not access the coordinator local filesystem. Remote completion is subject to coordinator review. Prefix your final substantive text result with CREWS_RESULT.\n'+json.dumps(payload,ensure_ascii=False)
         mid=str(uuid.uuid4())
         a['direct']=dict(bot=bot,message_id=mid,baseline=cursor,payload_sha256=digest(text.encode()),reserved_at=now(),last_fingerprint=None)
         a['bot_id']=bot;a['phase']='sending';project(task)
+        from task_review import start_work
+        start_work(task,'Authorized Grok dispatch',actor='Grok adapter')
     # Reservation is durable before sending. Exceptions never trigger a resend.
     try:
         result=client.rpc('SendGrokBotUserMessage',dict(agentId=bot,messageId=mid,text=text,sentAtMs=str(int(time.time()*1000)),source='GROK_BOT_CLIENT_SURFACE_DESKTOP',initiator='GROK_BOT_USER_MESSAGE_INITIATOR_USER',sendSource='GROK_BOT_SEND_SOURCE_CHAT'))
@@ -160,9 +171,9 @@ def send(workspace, tid, bot, revision, client):
     publish(w)
     return dict(task_id=tid,message_id=mid,phase=phase)
 
-def transcript(client, binding):
+def transcript(client, binding, max_pages=20):
     entries=[];before=None
-    for _ in range(20):
+    for _ in range(max_pages):
         body=dict(agentId=binding['bot'],limit=200)
         if before is not None:body['beforeSeq']=str(before)
         page=client.rpc('ListGrokBotTranscriptEntries',body).get('entries',[])
@@ -185,14 +196,14 @@ def transcript(client, binding):
     allowed={turn,*binding.get('related_turn_ids',[])}
     return turn,sorted([(s,v) for s,v in entries if v.get('requestId') in allowed],key=lambda x:x[0])
 
-def collect(workspace, tid, client):
+def collect(workspace, tid, client, statuses=None, max_pages=20):
     w=Path(workspace);path=w/'tasks.json'
     task=find(json.loads(path.read_bytes()),tid);a=active(task); binding=copy.deepcopy(a.get('direct'))
     if not binding:return {'task_id':tid,'result':'not_direct'}
     receiver=Receiver(w,tid)
     try:
-        turn,entries=transcript(client,binding)
-        statuses=client.rpc('ListGrokBotAgentStatuses',{'agentIds':[binding['bot']]}).get('statuses',[])
+        if statuses is None: statuses=client.rpc('ListGrokBotAgentStatuses',{'agentIds':[binding['bot']]}).get('statuses',[])
+        turn,entries=transcript(client,binding,max_pages)
         live=next((x.get('live',{}) for x in statuses if x.get('agentId')==binding['bot']),{})
         settlement=live.get('lastTurnSettlement',{})
         if settlement.get('turnId')!=turn and binding.get('settlement',{}).get('turnId')==turn:
@@ -214,13 +225,13 @@ def collect(workspace, tid, client):
                     t=find(data,tid);current=active(t)
                     if current.get('direct')==binding and current['phase']=='unknown':
                         current['phase']=binding['last_phase'];project(t)
-            return {'task_id':tid,'result':'unchanged'}
+            return {'task_id':tid,'result':'unavailable_output' if binding.get('settled') and a['phase']=='unknown' and not a['artifacts'] else 'unchanged'}
         watermark=max(v['_revision'] for _,v in entries)
         if watermark<binding.get('watermark',0) or (watermark==binding.get('watermark',0) and binding.get('settled')):
             return {'task_id':tid,'result':'stale_remote_observation'}
         files=[]; texts=[]; attachment_names={}
         for seq,v in entries:
-            if v.get('kind')!='send-message':continue
+            if not settled or settlement.get('outcome')!='success' or v.get('kind')!='send-message':continue
             m=v.get('message',{})
             if m.get('type')=='text':texts.append(str(m.get('content','')))
             if m.get('type')=='attachment':
@@ -236,10 +247,11 @@ def collect(workspace, tid, client):
                 attachment_names[name]=local_name
                 files.append((local_name,raw))
         # Progress remains progress; a bare completion claim never becomes evidence.
-        if not files and (settled or any('CREWS_RESULT' in t for t in texts)) and len('\n'.join(texts).strip())>=80:
+        if not files and settled and settlement.get('outcome')=='success' and len('\n'.join(texts).strip())>=20:
             files.append(('result.md',('\n\n'.join(texts)).encode()))
         if len(files)>10 or sum(len(raw) for _,raw in files)>LIMIT:raise ConnectionError('result_too_large')
-        phase='reported_complete' if files else 'blocked' if settled else 'started'
+        execution_proof=any(v.get('kind')=='send-message' or v.get('role')=='assistant' for _,v in entries)
+        phase='reported_complete' if files else 'unknown' if settled and settlement.get('outcome')=='success' else 'blocked' if settled or live.get('awaitingUserResponse') else 'started' if execution_proof else 'sent'
         receipt=dict(receiver.binding,event_id='rpc-'+fingerprint[:48],phase=phase,observed_at=now(),source='executor_report',artifacts=[dict(name=name,size=len(raw),sha256=digest(raw),version=digest(raw)) for name,raw in files])
         # Recheck binding and current observations before staging/importing anything.
         current=active(find(json.loads(path.read_bytes()),tid))
@@ -248,7 +260,7 @@ def collect(workspace, tid, client):
         status,result=receiver.receive(receiver.token,{'receipt':receipt,'files':[dict(name=n,base64=base64.b64encode(b).decode()) for n,b in files]},expected_direct=binding,direct_update={'fingerprint':fingerprint,'turn':turn,'watermark':watermark,'settled':settled,'phase':phase,'settlement':settlement if settled else {}})
         if status!=200 or result.get('result')!='recorded':raise ConnectionError('receipt_not_recorded')
         publish(w)
-        return dict(task_id=tid,result='recorded',phase=phase,artifact_count=len(files))
+        return dict(task_id=tid,result='unavailable_output' if phase=='unknown' and settled else 'recorded',phase=phase,artifact_count=len(files))
     except (ValueError,OSError,KeyError,TypeError):
         with records(path) as data:
             t=find(data,tid);current=active(t)
@@ -256,12 +268,23 @@ def collect(workspace, tid, client):
                 current['phase']='unknown';project(t)
         return {'task_id':tid,'result':'unavailable','detail':'Connection or result verification failed; no resend. Run login or inspect the task.'}
 
+
+class ObserverClient:
+    """An explicit method allowlist; synchronization cannot invoke Send or inference."""
+    ALLOWED={'ListGrokBotAgentStatuses','ListGrokBotTranscriptEntries','GetGrokBotSendStatus','ResolveGrokBotAttachmentReads'}
+    def __init__(self,client):self.client=client
+    def rpc(self,method,body):
+        if method not in self.ALLOWED:raise ConnectionError('observer_method_forbidden')
+        return self.client.rpc(method,body)
+    def download(self,agent,path):return self.client.download(agent,path)
+
+
 def refresh_registered(workspace, client=None):
     w=Path(workspace)
     tasks=json.loads((w/'tasks.json').read_bytes())['tasks']
     ids=[t['id'] for t in tasks if t.get('execution') and active(t).get('direct')]
     if not ids:return {'enabled':False,'results':[]}
-    client=client or Client(w)
+    client=ObserverClient(client or Client(w))
     return {'enabled':True,'results':[collect(w,tid,client) for tid in ids[:20]],'remaining':max(0,len(ids)-20)}
 
 def main():

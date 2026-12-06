@@ -7,7 +7,7 @@ installer=module('installer',ROOT/'scripts/install_skill.py')
 class SkillTest(unittest.TestCase):
  def test_registration_and_start(self):
   with tempfile.TemporaryDirectory() as td:
-   t=Path(td);root=t/'install';release=root/'releases'/'test';shutil.copytree(ROOT,release,ignore=shutil.ignore_patterns('.git','__pycache__'));w=root/'workspace';w.mkdir()
+   t=Path(td).resolve();root=t/'install';release=root/'releases'/'test';shutil.copytree(ROOT,release,ignore=shutil.ignore_patterns('.git','__pycache__','work'));w=root/'workspace';w.mkdir()
    (root/'installation.json').write_text(json.dumps({'current':str(release)}));(w/'tasks.json').write_text('{"tasks":[]}');(w/'workflows.json').write_text('[]')
    skills=t/'skills';(skills/'aiworkflow').mkdir(parents=True);(skills/'aiworkflow/SKILL.md').write_text('untouched')
    with socket.socket() as occupied:
@@ -18,7 +18,7 @@ class SkillTest(unittest.TestCase):
     before=(w/'tasks.json').read_bytes()
     first=starter.start(target);second=starter.start(target)
     try:
-     self.assertFalse(first['reused']);self.assertTrue(second['reused']);self.assertEqual(first['url'],second['url']);self.assertNotIn(':'+str(port)+'/',first['url'])
+     self.assertEqual(first['opening']['visibility'],'unverified');self.assertEqual(first['opening']['panel'],'not_requested');self.assertEqual(second['workspace'],str(w));self.assertEqual(first['coordinator_entry']['state'],'unregistered');self.assertFalse(first['reused']);self.assertTrue(second['reused']);self.assertEqual(first['url'],second['url']);self.assertNotIn(':'+str(port)+'/',first['url'])
      installer.register(root,skills,port);self.assertEqual((w/'tasks.json').read_bytes(),before);self.assertEqual((skills/'aiworkflow/SKILL.md').read_text(),'untouched')
      other=t/'other';shutil.copytree(root,other)
      with self.assertRaises(ValueError):installer.register(other,skills,port)

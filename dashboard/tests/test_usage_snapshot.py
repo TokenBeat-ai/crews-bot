@@ -18,6 +18,25 @@ class SnapshotTests(unittest.TestCase):
   rows=[{'type':'session_meta','payload':{'id':C,'cli_version':V,'private':'SECRET_SENTINEL'}},{'type':'message','payload':{'text':'SECRET_SENTINEL'}},{'timestamp':ts,'type':'event_msg','payload':{'type':'token_count','info':{'total_token_usage':obj,'last_token_usage':obj}}}]
   self.log.write_text(''.join(json.dumps(x)+'\n' for x in rows)+tail)
  def refresh(self):return u.refresh(self.ws,self.config,C)
+ def test_new_versions_and_dynamic_link_selection(self):
+  for version in ['0.173.0-alpha.4.1','0.174.0']:
+   self.source(100)
+   self.log.write_text(self.log.read_text().replace(V,version))
+   with sqlite3.connect(self.db) as db:db.execute('update threads set cli_version=?',(version,))
+   self.tasks['tasks']=[dict(id='TASK-A',chat_links=[dict(provider='codex',host='local',kind='chat',id=C,evidence='Explicit task association',purpose='Related')])]
+   (self.ws/'tasks.json').write_text(json.dumps(self.tasks))
+   config=json.loads(self.config.read_text());config.update(selection='dashboard_tasks',rollout_roots=[str(self.host)]);self.config.write_text(json.dumps(config))
+   result=u.refresh_selected(self.ws,self.config)
+   self.assertEqual(result['updated'],1)
+   self.assertEqual(u.load_saved(self.ws)['chats'][C]['snapshot']['usage']['total_tokens'],100)
+ def test_large_log_streams_without_old_32mb_cap(self):
+  original=self.log.read_bytes()
+  with self.log.open('wb') as f:
+   f.write(original)
+   row=json.dumps({'type':'message','payload':{'text':'x'*1024}}).encode()+b'\n'
+   for _ in range(33000):f.write(row)
+  self.assertGreater(self.log.stat().st_size,32*1024*1024)
+  self.assertEqual(self.refresh()['snapshot']['usage']['total_tokens'],100)
  def test_replacement_shared_restart_decrease(self):
   for n in [100,100,130]:self.source(n);self.refresh()
   data=u.load_saved(self.ws);self.assertEqual(len(data['chats']),1);r=data['chats'][C];self.assertEqual(r['snapshot']['usage']['total_tokens'],130);self.assertEqual(len(r['task_ids']),2)

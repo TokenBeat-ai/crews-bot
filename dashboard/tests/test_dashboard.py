@@ -45,7 +45,7 @@ class DashboardTests(unittest.TestCase):
         t=self.payload('data')['tasks'][0]
         self.assertEqual(t['execution_url'],self.task['execution_url'])
         self.assertNotIn('thread_id',t)
-        self.assertEqual(t['main_status'],'pending')
+        self.assertEqual(t['main_status'],'review')
         self.assertEqual(before,self.tasks.read_bytes())
     def test_method_script_cannot_escape_json(self):
         render(self.tasks,self.workflows,self.output)
@@ -103,3 +103,24 @@ class DashboardTests(unittest.TestCase):
         finally:server.shutdown();server.server_close();thread.join()
 
 if __name__=='__main__':unittest.main()
+
+
+class FourStateTests(unittest.TestCase):
+    def test_all_execution_phases_fit_four_groups_without_changing_records(self):
+        from render_dashboard import main_status
+        from execution_records import PHASES
+        import copy
+        groups=set()
+        for phase,status in PHASES.items():
+            t={'status':status,'execution_view':{'phase':phase},'next':'Original detailed reason'}
+            before=copy.deepcopy(t);group=main_status(t);groups.add(group)
+            self.assertEqual(t,before)
+            self.assertEqual(group,{'waiting':'not_started','running':'running','review':'review','done':'done'}.get(status,'not_started'))
+        self.assertEqual(groups,{'not_started','running','review','done'})
+        for status in ['blocked','unknown','cancelled']:
+            self.assertEqual(main_status({'status':status}),'not_started')
+    def test_header_and_filter_have_exact_same_four_english_labels(self):
+        template=(D/'template.html').read_text()
+        self.assertIn("labels={not_started:'Not started',running:'In progress',review:'In Review',done:'Completed'}",template)
+        self.assertIn('const visibleStatuses=Object.entries(labels);',template)
+        self.assertIn("visibleStatuses.forEach(([v,l])=>option('filter',v,l))",template)

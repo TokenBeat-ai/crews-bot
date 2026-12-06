@@ -78,7 +78,7 @@ class ExecutionTests(unittest.TestCase):
         self.complete();args=self.decision_args();self.op('review',args);self.op('accept',args)
         original=active(self.task())['artifacts'][0]['path']
         self.ingest(self.receipt('reported_complete','2026-12-01T10:00:00Z','E2',artifacts=[self.artifact(b'1, 2, 4')]))
-        self.assertEqual(self.task()['status'],'review');self.assertEqual(file_bytes(self.root,original),b'1, 2, 3')
+        self.assertEqual(self.task()['status'],'done');self.assertEqual(self.task()['review_delivery']['artifacts'][0]['path'],original);self.assertEqual(file_bytes(self.root,original),b'1, 2, 3')
         with self.assertRaises(ValueError):self.op('accept',args)
     def test_tampered_stored_artifact_is_not_completed_on_refresh(self):
         self.complete();args=self.decision_args();self.op('review',args);self.op('accept',args)
@@ -94,10 +94,10 @@ class ExecutionTests(unittest.TestCase):
     def test_oversized_file(self):
         self.assertEqual(self.ingest(self.receipt(artifacts=[self.artifact(b'x'*(2*1024*1024+1))]))['result'],'quarantined')
     def test_unknown_and_stop_do_not_complete_or_resend(self):
-        self.ingest(self.receipt('unknown'));self.assertEqual(self.task()['status'],'unknown')
+        self.ingest(self.receipt('unknown'));self.assertEqual(self.task()['status'],'waiting');self.assertEqual(active(self.task())['phase'],'unknown')
         with self.assertRaises(ValueError):self.op('register',self.spec)
         self.ingest(self.receipt('stop_requested','2026-12-01T10:00:00Z','E2'))
-        self.assertEqual(self.task()['status'],'blocked')
+        self.assertEqual(self.task()['status'],'waiting');self.assertEqual(active(self.task())['phase'],'stop_requested')
     def test_reassign_preserves_prior_and_old_receipt_isolated(self):
         self.ingest(self.receipt('unknown'))
         self.op('register',dict(self.spec,attempt_id='A2',dispatch_id='D2',acknowledge_prior_may_continue=True,checkpoint='No output yet',external_actions='Unknown'))

@@ -22,6 +22,13 @@ from execution_records import active, canonical, clean, digest, identity, now, p
 
 @contextmanager
 def records(path,revision=None):
+    from coordinator_entry import writer
+    with writer(Path(path).resolve().parent):
+        with _records(path, revision) as data:
+            yield data
+
+@contextmanager
+def _records(path,revision=None):
     path=Path(path).resolve();lock=path.with_suffix('.dashboard.lock')
     fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600);os.close(fd)
     try:
@@ -29,6 +36,8 @@ def records(path,revision=None):
         if revision is not None and digest(raw)!=revision:raise ValueError('revision_conflict')
         data=json.loads(raw);yield data
         if path.read_bytes()!=raw:raise ValueError('concurrent_writer')
+        # Keep bytes, timestamps and the last real backup intact on observation-only ticks.
+        if data==json.loads(raw):return
         data['updated_at']=now();new=json.dumps(data,ensure_ascii=False,indent=2).encode()+b'\n'
         with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f:
             f.write(new);f.flush();os.fsync(f.fileno());tmp=Path(f.name)
@@ -149,6 +158,8 @@ class Dispatcher:
                     a['remote_session']['id']=self.session_id
                 a['transport']={'connection_id':self.connection_id,'mode':'webhook','outcome':'delivery_unknown','payload_sha256':digest(canonical(body)),'endpoint_sha256':endpoint_hash,'reserved_at':now(),'dispatch_id':a['dispatch_id'],'http_status':None}
                 a['phase']='sending';a['capabilities']['dispatch']={'mode':'native','checked_at':now(),'evidence':'Configured Routine Webhook; business execution requires separate evidence'};project(task)
+                from task_review import start_work
+                start_work(task,'Authorized Grok dispatch',actor='Grok adapter')
             try:self.publish()
             except (OSError,ValueError,AssertionError):pass
             try:result=(transport or post_once)(self.endpoint,self.key,delivery_body,self.host,self.public_dns)
