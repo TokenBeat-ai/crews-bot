@@ -1,64 +1,37 @@
-# Crews Bot
+<p align="center">
+  <img src="docs/images/crews-bot-logo.png" width="56" height="56" alt="C.B"> <img src="docs/images/crews-bot-wordmark.svg" width="228" height="56" alt="Crews.Bot">
+</p>
 
-**Your dashboard for managing multiple agent tasks.**
+<p align="center">
+  <a href="LICENSE"><img src="docs/images/badge-license-apache-2.svg" alt="License: Apache-2.0"></a>
+  <a href="INSTALL.md"><img src="docs/images/badge-python.svg" alt="Python: 3.12+"></a>
+  <a href="dashboard/README.md"><img src="docs/images/badge-dashboard-local.svg" alt="Dashboard: Local"></a>
+  <a href="docs/hosts.md"><img src="docs/images/badge-codex.svg" alt="Codex"></a>
+  <a href="dashboard/CLAUDE-CLI.md"><img src="docs/images/badge-claude-code.svg" alt="Claude Code"></a>
+  <a href="dashboard/GROK-CLI.md"><img src="docs/images/badge-grok-bot.svg" alt="Grok Bot"></a>
+</p>
 
-When work is spread across agent conversations, it is easy to lose track of progress, next steps and outputs. Crews Bot gives your agent a method for arranging and checking work, a local dashboard that shows every task in one place, and a simple format for saving methods you want to reuse.
+<p align="center"><strong>Run your AI crew, build a 100x team.</strong> Manage business tasks across multiple AI agents.</p>
 
-Supports **Codex, Grok Bot and Claude Code** tasks.
+<p align="center"><a href="#get-started">Get started</a> · <a href="#one-task-multiple-chats">See the workflow</a> · <a href="#documentation">Docs</a></p>
 
-![Task dashboard grouped by work type with fictional sample data](docs/images/dashboard-overview.jpg)
+![Crews Bot local task dashboard](docs/images/dashboard-overview.jpg)
 
-*Screenshots use fictional sample data.*
+## Built for business leaders
 
-## One task, multiple Chats
+For founders and product, marketing, growth and operations leaders who work with AI agents. Crews Bot connects business tasks, agent Chats and outputs in a local dashboard, so you can see progress, review results and pick up where you left off.
 
-Manage work across **Codex, Claude Code and Grok Bot** in one task dashboard. Keep planning, implementation and review conversations linked to the same Task, with a name and activity status for each Chat. Choose a primary Chat as the default entry point without losing earlier conversations or their recorded usage. Execution bindings remain separate from that choice.
+- **Research & product:** organize competitor research, user feedback and requirements.
+- **GTM & marketing:** bring audience research, lead lists, channel analysis and outreach drafts into one task.
+- **Content:** connect research, writing, review and final copy or video scripts.
 
-![One Task with planning, implementation and review Chats](docs/images/task-chat-management.jpg)
+Use Codex to coordinate and Codex, Claude Code or Grok Bot to execute supported tasks. Bring your own methods and agent accounts.
 
-*Fictional example: “Build team sign-in and permissions” brings together a Codex planning Chat, a Claude Code implementation Chat and a Codex review Chat.*
-
-## Token Usage
-
-See how many tokens each Task uses across its linked Chats, alongside estimated cost. Compare tasks to understand where your token usage goes and which work consumes the most. **Details** shows input, cached input, non-cached input and output tokens, the model used, and estimated token cost.
-
-![Token usage details with fictional sample data](docs/images/token-usage-details.jpg)
-
-Switch to **Statistics** to see totals and charts grouped by task or task type. Choose tokens or estimated cost to compare usage.
-
-![Token usage statistics with fictional sample data](docs/images/token-usage-statistics.jpg)
-
-With local Codex usage collection configured, the service reads usage for linked Chats every 60 seconds; **Refresh dashboard** can also update it on demand. Available observations are summed by Task, and repeated sources are counted once in the overall total. It does not call a model or consume tokens. Tasks with missing usage remain visible with an explanation.
-
-Registered Claude Code tasks also show transcript-reported model names and tokens in Details and Statistics. Repeated message records are deduplicated; cached input is included in the total. Missing or inconsistent records remain unavailable, and subagent usage may be absent. Claude Code reference pricing is not yet configured.
-
-Costs are estimates based on standard API rates, not subscription charges or provider bills. See the [dashboard guide](dashboard/README.md) for setup and supported data.
-
-
-## What you get
-
-| Part | What it does |
-|---|---|
-| Coordinator method | Keeps your Codex coordinator easy to find with a pinned Chat, guides task delegation and review, and verifies ownership when you hand coordination over |
-| Dashboard | See task progress, next steps, Chat activity and versioned outputs, with automatic observation of registered tasks and an explicit Refresh action |
-| Task conversations | Keep related Chats under one task and use Open primary Chat to return to its main conversation |
-| Task delivery | Review available outputs and explicitly mark an In Review Task as Completed |
-| Grok Bot executor | Codex coordinates; an explicitly selected Grok Bot executes. Send tasks and retrieve matching results and attachments through the local CLI |
-| Claude Code executor | Run multiple native CLI tasks in separate directories, open their Terminal sessions, retrieve results and continue the right conversation |
-| Token Usage | Task-level token details, models, estimated costs and usage charts |
-| Workflow format | One file per reusable method: inputs, steps, outputs, acceptance. Describe or import your own |
-| Sample workflow | *Three-step plan*, with fictional materials, so you can try the full loop in a few minutes |
-| Installer | Installs fixed versions, keeps your data separate, updates and rolls back |
-
-A **Task** is a piece of work. A **Chat** is a conversation associated with that work; one Task can have several Chats. A **workflow** is a reusable method. Running a workflow creates a Task.
-
-## Requirements
+## Get started
 
 - An agent host that can read and write local files. [Codex is the supported coordinator host](docs/hosts.md). Grok Bot and Claude Code are supported task executors; support for Claude Code as the coordinator host remains in development.
 - Python 3.12 or newer. No other packages.
 - Your own model account. Crews Bot is free; the models and tools your agent uses are not.
-
-## Install
 
 Send this to your agent:
 
@@ -74,20 +47,37 @@ After installation, select **Crews Bot** in your Codex coordinator Chat to start
 
 Your startup response includes an **Open Dashboard** link. Use the coordinator Chat to arrange work, each task’s **Open primary Chat** link to continue its conversation, and the Dashboard to review progress and outputs. Existing coordinator Chats can load these rules by invoking the updated skill again.
 
-## Try it
+Start with **Three-step plan** in Getting started. Follow the coordinator, review the result, and find the task and its recorded usage in the Dashboard. You can also describe or import your own workflow.
 
-![The three getting-started options](docs/images/getting-started.jpg)
+## One task, multiple chats
 
-- **Try a sample task: Three-step plan** — your coordinator delegates a fictional plan to a separate Chat when supported and authorized, brings it back for review, and offers continuation now or later. Finish by finding the result and usage on the Dashboard. The sample uses English throughout. No invitations are sent or extra paid services used; normal host/model usage may apply.
-- **Describe a workflow** — tell your agent a method you repeat; it structures and saves it.
-- **Import workflow** — add a method you already have.
+Manage work across **Codex, Claude Code and Grok Bot** in one task dashboard. Keep planning, implementation and review conversations linked to the same Task, with a name and activity status for each Chat. Choose a primary Chat as the default entry point without losing earlier conversations or their recorded usage. Execution bindings remain separate from that choice.
 
-To run a saved workflow, choose **Prepare to run**, edit the prompt if needed, copy it and send it to your agent. Copying does not start anything.
+![One Task with planning, implementation and review Chats](docs/images/task-chat-management.jpg)
 
-![Preparing a prompt for a saved workflow](docs/images/workflow-prompt.jpg)
+The task shown links planning, implementation and review Chats, with a primary Chat as the return point.
 
+## Understand token usage
 
-## How work stays connected
+See how many tokens each Task uses across its linked Chats, alongside estimated cost. Compare tasks to understand where your token usage goes and which work consumes the most. **Details** shows input, cached input, non-cached input and output tokens, the model used, and estimated token cost.
+
+Switch to **Statistics** to see totals and charts grouped by task or task type. Choose tokens or estimated cost to compare usage.
+
+![Token usage statistics with fictional sample data](docs/images/token-usage-statistics.jpg)
+
+With local Codex usage collection configured, the service reads usage for linked Chats every 60 seconds; **Refresh dashboard** can also update it on demand. Available observations are summed by Task, and repeated sources are counted once in the overall total. It does not call a model or consume tokens. Tasks with missing usage remain visible with an explanation.
+
+Registered Claude Code tasks also show transcript-reported model names and tokens in Details and Statistics. Repeated message records are deduplicated; cached input is included in the total. Missing or inconsistent records remain unavailable, and subagent usage may be absent. Claude Code reference pricing is not yet configured.
+
+Costs are estimates based on standard API rates, not subscription charges or provider bills. See the [dashboard guide](dashboard/README.md) for setup and supported data.
+
+## Reuse workflows
+
+A **Task** is a piece of work; a **Chat** is a conversation linked to it. A **workflow** is a reusable method with inputs, steps, outputs and acceptance criteria. Choose **Prepare to run**, review the prompt and send it to your agent. Copying does not start a task.
+
+## Support and limits
+
+Codex is the supported coordinator; Codex, Claude Code and Grok Bot can execute tasks within their [documented support boundaries](docs/hosts.md). The Dashboard runs locally; agent execution and provider data handling depend on your tools and accounts.
 
 Your agents execute the work. Crews Bot keeps registered task activity, outputs and review decisions together in your local workspace. Continue work in the linked native Chat; the Task panel keeps its relationships, results and review actions together.
 
