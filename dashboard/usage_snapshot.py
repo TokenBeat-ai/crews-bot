@@ -15,6 +15,8 @@ from pathlib import Path
 FIELDS = ('input_tokens','cached_input_tokens','output_tokens','reasoning_output_tokens','total_tokens')
 VERSIONS = {'0.167.0-alpha.3.2','0.169.0-alpha.11.1','0.171.0-alpha.13.2'}
 PROFILE = 'codex-jsonl-total-v1'
+MAX_CHATS = 4096
+MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
 MAX_BYTES = 512 * 1024 * 1024
 MAX_LINE_BYTES = 32 * 1024 * 1024
 
@@ -114,7 +116,7 @@ def capture(path, root, chat, version):
 
 def validate(data, workspace=None):
     if not isinstance(data,dict) or set(data)!={'schema_version','workspace_id','chats'} or (type(data['schema_version']) is not int or data['schema_version']!=1) or not re.fullmatch('[0-9a-f]{20}',data['workspace_id']) or (workspace and data['workspace_id']!=workspace):raise UsageError('invalid_snapshot')
-    if not isinstance(data['chats'],dict) or len(data['chats'])>100:raise UsageError('invalid_snapshot')
+    if not isinstance(data['chats'],dict) or len(data['chats'])>MAX_CHATS:raise UsageError('invalid_snapshot')
     for cid,row in data['chats'].items():
         if not UUID.fullmatch(cid) or set(row)!={'provider','task_ids','snapshot','last_attempt_at','error'} or row['provider']!='codex':raise UsageError('invalid_snapshot')
         if not isinstance(row['task_ids'],list) or len(set(row['task_ids']))!=len(row['task_ids']) or any(not isinstance(t,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}',t) for t in row['task_ids']):raise UsageError('invalid_snapshot')
@@ -139,6 +141,7 @@ def atomic(path,data):
     try:
         with tempfile.NamedTemporaryFile('w',dir=path.parent,delete=False) as f:
             tmp=Path(f.name);os.chmod(tmp,0o600);json.dump(data,f);f.flush();os.fsync(f.fileno())
+        if tmp.stat().st_size > MAX_SNAPSHOT_BYTES: raise UsageError("too_large")
         validate(json.loads(tmp.read_text()));os.replace(tmp,path)
     finally:
         if tmp:tmp.unlink(missing_ok=True)
@@ -151,6 +154,9 @@ def pending_row(root, chats):
     pending=json.loads(marker.read_text())
     if set(pending)!={'chat','task_ids','at'} or not UUID.fullmatch(pending['chat']):raise UsageError('invalid_snapshot')
     stamp(pending['at'])
+    # A failed new publication must never hide the last valid snapshot.
+    if pending['chat'] not in chats and len(chats) >= MAX_CHATS:
+        return
     row=chats.setdefault(pending['chat'],{'provider':'codex','task_ids':pending['task_ids'],'snapshot':None,'last_attempt_at':pending['at'],'error':None})
     row.update(error='publication_failed',last_attempt_at=pending['at'])
 
@@ -159,7 +165,7 @@ def load_saved(root):
     if not path.exists() and not (Path(root)/'usage.pending.json').exists():return {'state':'empty','chats':{}}
     try:
         confined(path,root)
-        if path.exists() and path.stat().st_size>1024*1024:raise UsageError('invalid_snapshot')
+        if path.exists() and path.stat().st_size>MAX_SNAPSHOT_BYTES:raise UsageError('invalid_snapshot')
         d=json.loads(path.read_text()) if path.exists() else {'schema_version':1,'workspace_id':workspace_id(root),'chats':{}}
         pending_row(root,d['chats']);validate(d,workspace_id(root))
         return {'state':'saved','chats':d['chats']}
@@ -179,8 +185,11 @@ def refresh(root,allowlist,chat,tasks_path=None):
     with os.fdopen(os.open(lock,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600),'w') as f:
         try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:raise UsageError('busy') from None
+        if path.exists() and path.stat().st_size > MAX_SNAPSHOT_BYTES: raise UsageError('too_large')
         old=validate(json.loads(path.read_text()),workspace_id(root)) if path.exists() else {'schema_version':1,'workspace_id':workspace_id(root),'chats':{}}
         pending_row(root,old['chats']);validate(old,workspace_id(root))
+        if chat not in old['chats'] and len(old['chats']) >= MAX_CHATS:
+            raise UsageError('too_large')
         previous=old['chats'].get(chat,{}).get('snapshot'); snap=previous; error=None;attempt=now()
         marker=confined(root/'usage.pending.json',root)
         with os.fdopen(os.open(marker,os.O_CREAT|os.O_TRUNC|os.O_WRONLY|os.O_NOFOLLOW,0o600),'w') as pending:
@@ -232,7 +241,7 @@ def refresh_selected(root, allowlist, tasks_path=None):
             selected={cid:{} for cid in sorted(linked)}
         else:
             selected=config.get('chats')
-        if not isinstance(selected,dict) or len(selected)>100 or any(not UUID.fullmatch(cid) for cid in selected):raise UsageError('identity')
+        if not isinstance(selected,dict) or len(selected)>MAX_CHATS or any(not UUID.fullmatch(cid) for cid in selected):raise UsageError('identity')
     except (OSError,ValueError,KeyError,TypeError,AttributeError,UsageError):
         summary['failed']=1
         return summary

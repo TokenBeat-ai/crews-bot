@@ -18,6 +18,29 @@ class SnapshotTests(unittest.TestCase):
   rows=[{'type':'session_meta','payload':{'id':C,'cli_version':V,'private':'SECRET_SENTINEL'}},{'type':'message','payload':{'text':'SECRET_SENTINEL'}},{'timestamp':ts,'type':'event_msg','payload':{'type':'token_count','info':{'total_token_usage':obj,'last_token_usage':obj}}}]
   self.log.write_text(''.join(json.dumps(x)+'\n' for x in rows)+tail)
  def refresh(self):return u.refresh(self.ws,self.config,C)
+ def test_pending_after_hundred_rows_and_refresh(self):
+  self.refresh()
+  path=self.ws/'usage.snapshot.json'
+  data=json.loads(path.read_text())
+  row=data['chats'].pop(C)
+  data['chats']={f'{n:08x}-0000-0000-0000-000000000000':row for n in range(100)}
+  path.write_text(json.dumps(data))
+  marker=self.ws/'usage.pending.json'
+  marker.write_text(json.dumps(dict(chat=C,task_ids=row['task_ids'],at=u.now())))
+  self.assertEqual(len(u.load_saved(self.ws)['chats']),101)
+  with patch.object(u,'MAX_CHATS',100):
+   self.assertEqual(len(u.load_saved(self.ws)['chats']),100)
+   with self.assertRaisesRegex(u.UsageError,'too_large'):self.refresh()
+  cfg=json.loads(self.config.read_text())
+  cfg['chats'].update(dict.fromkeys(data['chats'],{}))
+  self.config.write_text(json.dumps(cfg))
+  self.assertEqual(u.refresh_selected(self.ws,self.config)['updated'],1)
+  self.assertFalse(marker.exists())
+  self.assertEqual(len(u.load_saved(self.ws)['chats']),101)
+  saved=path.read_bytes()
+  with patch.object(u,'MAX_SNAPSHOT_BYTES',len(saved)):
+   with self.assertRaisesRegex(u.UsageError,'too_large'):u.atomic(path,dict(data,chats={**data['chats'],C:row,'99999999-0000-0000-0000-000000000000':row}))
+  self.assertEqual(path.read_bytes(),saved)
  def test_new_versions_and_dynamic_link_selection(self):
   for version in ['0.173.0-alpha.4.1','0.174.0']:
    self.source(100)
