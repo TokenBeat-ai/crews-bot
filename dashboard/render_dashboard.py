@@ -154,6 +154,9 @@ def render(tasks_path, workflows_path, output, workspace_path=None):
     data['snapshot_generated_at'] = datetime.now(timezone.utc).isoformat()
     data['snapshot_revision'] = hashlib.sha256(encode([data, workflows]).encode()).hexdigest()
     html = (D / 'template.html').read_text(encoding='utf-8').replace('__AGENTS_UI__',(D / 'agents_ui.js').read_text(encoding='utf-8')).replace('__SKILLS_UI__',(D / 'skills_ui.js').read_text(encoding='utf-8')).replace('__MATERIALS_UI__',(D / 'materials_ui.js').read_text(encoding='utf-8')).replace('__CHAT_UI__',(D / 'chat_ui.js').read_text(encoding='utf-8')).replace('__TASK_DATA__', encode(data)).replace('__WORKFLOW_DATA__', encode(workflows))
+    # Embed the presentation in the same snapshot for browser and desktop clients.
+    html += '<style id="workbench">' + (D / 'workbench.css').read_text(encoding='utf-8') + '</style>'
+    html += '<script>' + (D / 'workbench.js').read_text(encoding='utf-8') + '</script>'
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=output.parent, delete=False) as f:
         f.write(html)
