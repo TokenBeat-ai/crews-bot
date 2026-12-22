@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import threading
 import time
+import traceback
 from execution_records import active, canonical, digest, manifest_version, now, project, register, verify_files
 from grok_dispatch import records, find
 from sync_state import state, basis, target
@@ -79,6 +80,7 @@ class Worker:
         while not self.stop_event.is_set():
             try:self.tick();self.error=None
             except Exception:
+                traceback.print_exc() # local service log only; no raw provider payload
                 # Preserve provider diagnostics privately; publish only actionable generic errors.
                 self.error='Background synchronization could not complete. Refresh after repair; no automatic resend.'
                 with state(self.w) as s:s['error']='Background synchronization could not complete. Refresh to retry; no automatic resend.'
@@ -206,6 +208,8 @@ class Worker:
                 # Independent candidates have no authorized billing route for background reviewers.
                 if not marker.exists():review_tick(self.w,dispatch=dispatch)
                 self.review_due=self.clock()+5
+            with state(self.w) as saved:
+                saved.pop('error',None) # a successful complete tick clears stale global failure
             signature=digest((self.w/'tasks.json').read_bytes()+(self.w/'.dashboard-sync.json').read_bytes()+((self.w/'.chat-activity.json').read_bytes() if (self.w/'.chat-activity.json').exists() else b''))
             if force or usage_changed or signature!=self.last_source:
                 self.publish();self.last_source=signature

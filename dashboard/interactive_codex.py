@@ -69,7 +69,7 @@ def execute(workspace,spec,revision):
         b=copy.deepcopy(a['codex']);initial(directory,tid,aid,route.get('mode')=='mock')
         with transaction(directory) as live:
             live['messages'].append(dict(id='user',role='user',text=spec['goal'],complete=True));event(live,'user_message')
-        b['prompt']=spec['goal']+'\nAuthorization: '+spec['authorization']+'\nAcceptance: '+spec['acceptance']+'\n'+scope_prompt(scope)
+        b['prompt']=spec['goal']+'\nAuthorization: '+spec['authorization']+'\nAcceptance: '+spec['acceptance']+'\n'+scope_prompt(scope)+spec.get('skill_text','')
         with (directory/'request.json').open('x') as f:os.chmod(f.name,0o600);json.dump(b,f);f.flush();os.fsync(f.fileno())
         project(find(data,tid))
     publish(w)

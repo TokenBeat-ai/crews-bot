@@ -2,7 +2,7 @@
 (()=>{
  const link=text('a','Schedule'), page=text('section','');
  link.id='schedules-link'; link.href='#schedule'; page.id='schedules-page';
- el('usage-link').before(link); el('usage-page').before(page);
+ el('resources-link').before(link); el('usage-page').before(page);
  document.head.append(text('style',`
  #schedules-page article{display:block;background:var(--surface);border:1px solid var(--line);border-radius:14px;margin:14px 0;padding:20px}
  #schedules-page .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
@@ -35,7 +35,7 @@
  function chat(id,name){const a=text('a',name);a.href='codex://threads/'+id;return a}
  const local=t=>t?new Date(t).toLocaleString():'Not recorded';
  const related=r=>r.via;
- let model,busy=false;
+ let model,busy=false,editing=false;
  const notice=text('p','','notice');notice.setAttribute('role','status');
  async function load(op='view',extra={}){
    if(busy)return;
@@ -44,7 +44,7 @@
      const res=await fetch('/schedules',{method:'POST',headers:{'X-Dashboard-Token':'__ACTION_TOKEN__','Content-Type':'application/json'},body:JSON.stringify({op,...extra})});
      const result=await res.json();
      if(!res.ok)throw Error(result.error);
-     model=result;draw();badges();
+     model=result;editing=false;draw();badges();
    }catch(e){notice.hidden=false;notice.textContent=e.message;page.prepend(notice)}
    finally{busy=false}
  }
@@ -169,7 +169,8 @@
      };
      tabs.append(b);
    }
-   page.replaceChildren(tabs,notice);
+   page.replaceChildren(text('h2','Schedule'),tabs,notice);
+   try{sessionStorage.setItem('schedule-view-'+data.workspace_id,all?'all':'today')}catch{}
    notice.hidden=!model.error;
    if(!all){today();return}
    if(!model.rows.length&&!model.error)page.append(text('p','No schedules found.','muted'));
@@ -188,21 +189,26 @@
    }
  }
  window.refreshSchedules=()=>load();
- function enter(){all=location.hash.includes('?focus=');load()}
+ function enter(){
+   if(page.hidden)return;
+   try{all=sessionStorage.getItem('schedule-view-'+data.workspace_id)==='all'}catch{}
+   if(location.hash.includes('?focus='))all=true;
+   load();
+ }
  switchPage();enter();
  window.addEventListener('hashchange',()=>{if(!page.hidden)enter()});
  setInterval(async()=>{
-   if(!page.hidden&&!busy&&!document.hidden&&!page.querySelector('details[open]')){
+   if(!page.hidden&&!editing&&!busy&&!document.hidden&&!page.querySelector('details[open]')){
      try{
        const res=await fetch('/schedules',{method:'POST',headers:{'X-Dashboard-Token':'__ACTION_TOKEN__','Content-Type':'application/json'},body:JSON.stringify({op:'view'})});
        if(res.ok){
          const result=await res.json();
-         if(!busy&&!page.querySelector('details[open]')&&JSON.stringify(result)!==JSON.stringify(model)){
+         if(!busy&&!editing&&!page.querySelector('details[open]')&&JSON.stringify(result)!==JSON.stringify(model)){
            model=result;draw();badges();
          }
        }
-     }catch{notice.textContent='Local service unavailable. Refresh the dashboard to retry.'}
+     }catch{notice.textContent='Local service unavailable. Refresh to retry.'}
    }
  },60000);
- window.addEventListener('focus',()=>{if(!page.hidden&&!page.querySelector('details[open]'))load()});
+ window.addEventListener('focus',()=>{if(!page.hidden&&!editing&&!page.querySelector('details[open]'))load()});
 })();

@@ -5,13 +5,16 @@ import tempfile
 import unittest
 import uuid
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from schedules import Scheduler, work_plan
+from schedules import Scheduler, native, recommend, occurrence
 
 NOW = datetime(2026,12,22,8,45,tzinfo=timezone.utc)
+CFG = dict(op='save',time='09:00',zone='UTC',days=list(range(5)),scope=[],fixed=[],mode='suggested')
+
+
 def fixtures(root):
     path = root / 'tasks.json'
     db = root / 'native.db'
@@ -38,12 +41,103 @@ def fixtures(root):
     return path,db,tasks
 
 
-class PlanTests(unittest.TestCase):
+class Schedules(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path,self.db,self.tasks=fixtures(Path(tmp.name))
-        service=Scheduler(self.path,self.db)
+        self.alerts=[]
+        self.service=Scheduler(self.path,self.db,1,self.notify)
+
+    def notify(self):
+        with closing(sqlite3.connect(self.service.path)) as db:
+            self.assertTrue(json.loads(db.execute('select payload from state').fetchone()[0])['briefs'])
+        self.alerts.append(1)
+        return 'requested'
+
+    def call(self,op='tick',minutes=15,**kw):
+        return self.service.handle(dict(op=op,**kw),NOW+timedelta(minutes=minutes))
+
+    def test_native_and_binding(self):
+        original=self.db.read_bytes(),self.path.read_bytes()
+        self.tasks[1]['chat_links']=self.tasks[0]['chat_links']
+        h,c=native(self.db,self.tasks)
+        self.assertEqual(h['via'],['T100','T101'])
+        self.assertEqual(len({r['id'] for r in c['runs']}),2)
+        self.assertFalse(c['via'])
+        self.assertEqual(self.call('link',schedule='c',task='T101')['rows'][1]['direct'],'T101')
+        self.assertFalse(self.call('link',schedule='c',task='')['rows'][1]['direct'])
+        self.assertEqual(original,(self.db.read_bytes(),self.path.read_bytes()))
+
+    def test_zero_two_five(self):
+        for count in [0,2,5]:
+            self.assertEqual(len(recommend(self.tasks[:count],CFG,NOW)[1]),min(count,3))
+        self.assertFalse(recommend(self.tasks[3:],CFG,NOW)[1])
+
+    def test_restart_and_catchup(self):
+        self.service.handle(CFG,NOW)
+        self.assertTrue(self.call(minutes=70)['brief']['late'])
+        self.service=Scheduler(self.path,self.db,1,self.notify)
+        self.call(minutes=80)
+        self.assertEqual(len(self.alerts),1)
+        self.assertFalse(self.call(minutes=4*1440+60)['brief'])
+        self.call(minutes=6*1440+60)
+        self.assertEqual(len(self.alerts),2)
+
+    def test_pause_off(self):
+        self.service.handle(CFG,NOW)
+        self.call('paused',1)
+        self.call()
+        self.call('active',17)
+        self.call(minutes=20)
+        self.call('off',22)
+        self.call(minutes=1500)
+        self.assertFalse(self.alerts)
+
+    def test_replace_snooze(self):
+        self.service.handle(CFG,NOW)
+        self.call()
+        self.call('replace',task='T100',new='T103')
+        self.call('snooze',task='T103')
+        self.call(minutes=44)
+        self.assertEqual(len(self.alerts),1)
+        self.call(minutes=45)
+        self.call(minutes=46)
+        self.assertEqual(len(self.alerts),2)
+        self.tasks[3]['accessible']=False
+        self.tasks[1]['status']='done'
+        self.path.write_text(json.dumps(dict(tasks=self.tasks)))
+        self.assertEqual(self.call('view',47)['brief']['items'],['T102'])
+
+    def test_fixed_and_scope(self):
+        self.service.handle(dict(CFG,mode='fixed',fixed=['T104'],scope=['T104']),NOW)
+        self.assertEqual(self.call()['brief']['items'],['T104'])
+
+    def test_denied(self):
+        def denied():
+            raise PermissionError()
+        self.service.notify=denied
+        self.service.handle(CFG,NOW)
+        self.call()
+        self.assertIn('permissions',self.call('view')['brief']['delivery'])
+
+    def test_zone(self):
+        self.assertEqual(occurrence(datetime(2026,3,8).date(),dict(zone='America/New_York',time='02:30')).hour,3)
+        self.assertIn('2026-12-23T09',self.service.handle(dict(CFG,zone='Asia/Shanghai'),NOW)['upcoming'])
+
+    def test_missing_database(self):
+        self.db.unlink()
+        self.assertTrue(self.call('view')['error'])
+        self.assertFalse(self.db.exists())
+
+
+class PlanTests(unittest.TestCase):
+    def setUp(self):
+        from schedules import work_plan
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path,self.db,self.tasks=fixtures(Path(tmp.name))
+        service=Scheduler(self.path,self.db,1)
         self.now=NOW.astimezone()
         self.day=self.now.date().isoformat()
         self.call=lambda op='view',**kw:work_plan(service,dict(op=op,day=self.day,**kw),self.now)
@@ -101,6 +195,7 @@ class PlanTests(unittest.TestCase):
         self.db.unlink()
         self.assertTrue(self.call()['error'])
         self.assertEqual(self.call()['items'],[])
+
     def test_read_only_native_history(self):
         before = self.db.read_bytes(), self.path.read_bytes()
         rows = {r['id']:r for r in self.call()['rows']}

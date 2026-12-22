@@ -17,7 +17,7 @@ class Fake:
         self.calls.append(method)
         if self.fail:raise OSError('offline')
         if method=='ListGrokBotTranscriptEntries':return {'entries':self.entries}
-        if method=='SendGrokBotUserMessage':self.mid=body['messageId'];return {'delivery':'GROK_BOT_USER_MESSAGE_DELIVERY_ACCEPTED_TEMPORAL'}
+        if method=='SendGrokBotUserMessage':self.text=body['text'];self.mid=body['messageId'];return {'delivery':'GROK_BOT_USER_MESSAGE_DELIVERY_ACCEPTED_TEMPORAL'}
         if method=='ListGrokBotAgentStatuses':return {'statuses':[{'agentId':BOT,'live':{'lastTurnSettlement':{'turnId':'TURN','clientNonce':self.mid,'outcome':self.outcome}}}]}
         if method=='GetGrokBotSendStatus':return {'status':'GROK_BOT_SEND_STATUS_ACCEPTED'}
         raise AssertionError(method)
@@ -41,6 +41,12 @@ class DirectTests(unittest.TestCase):
         self.assertEqual(result['phase'],'reported_complete');self.assertEqual(self.a()['direct']['turn_id'],'TURN')
         before=self.path.read_bytes();self.assertEqual(collect(self.w,'DEMO-GROK',self.client)['result'],'unchanged');self.assertEqual(before,self.path.read_bytes())
         self.assertEqual((self.w/self.a()['artifacts'][0]['path']).read_bytes(),b'1,2,3; sum=6')
+    def test_cross_agent_method_only_in_message(self):
+        send(self.w,'DEMO-GROK',BOT,digest(self.path.read_bytes()),self.client,skill_text='\nConfirmed test method')
+        self.assertTrue(self.client.text.endswith('Confirmed test method'))
+        self.assertNotIn('Confirmed test method',self.path.read_text())
+        self.assertEqual(self.a()['direct']['payload_sha256'],digest(self.client.text.encode()))
+
     def test_no_duplicate_send(self):
         self.send()
         with self.assertRaises(ValueError):self.send()

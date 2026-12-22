@@ -26,7 +26,7 @@ class Handler(BaseHTTPRequestHandler):
         if getattr(self.server,'plan_preview',False) and self.path not in {'/schedules','/refresh'}:
             self.send_error(403,'Read-only Dashboard preview')
             return
-        if self.path not in {'/schedules','/refresh', '/task-action', '/reply', '/review', '/chat-link', '/workspace-status', '/workspace-submit', '/workspace-sessions', '/workspace-control', '/workspace-stream','/master-state','/master-message','/master-confirm'} or not self.server.tasks_path or not self.server.workflows_path:
+        if self.path not in {'/schedules', '/agents', '/skills', '/materials', '/refresh', '/task-action', '/reply', '/review', '/chat-link', '/workspace-status', '/workspace-submit', '/workspace-sessions', '/workspace-control', '/workspace-stream','/master-state','/master-message','/master-confirm'} or not self.server.tasks_path or not self.server.workflows_path:
             self.send_error(400, 'Explicit tasks and workflows configuration required'); return
         lock = self.server.tasks_path.with_suffix('.dashboard.lock')
         acquired = False
@@ -34,7 +34,7 @@ class Handler(BaseHTTPRequestHandler):
         ownership = None
         try:
             length = int(self.headers.get('Content-Length','0'))
-            if length < 0 or length > (3*1024*1024 if self.path=='/review' else 32768 if self.path in {'/workspace-submit','/reply','/master-message'} else 10000): raise ValueError('Request too large')
+            if length < 0 or length > (3*1024*1024 if self.path in {'/review','/materials'} else 32768 if self.path in {'/workspace-submit','/reply','/master-message'} else 120000 if self.path=='/skills' else 10000): raise ValueError('Request too large')
             body = json.loads(self.rfile.read(length) or '{}')
             if self.path == '/refresh' and getattr(self.server,'plan_preview',False):
                 # Only regenerate the isolated snapshot. Never trigger native sync or dispatch.
@@ -56,6 +56,21 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(json.dumps(result).encode())
                 return
+            if self.path == '/agents':
+                from agent_directory import inventory
+                if not isinstance(body,dict) or set(body)!={'group'}: raise ValueError('Expected agent group')
+                result=inventory(self.server.tasks_path.parent,body['group'])
+                self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.end_headers()
+                self.wfile.write(json.dumps(result).encode());return
+            if self.path == '/skills':
+                from business_skills import action
+                result=action(self.server.tasks_path.parent,body)
+                if body.get('action')=='save': render(self.server.tasks_path,self.server.workflows_path,self.server.dashboard_path)
+                self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps(result,ensure_ascii=False).encode());return
+            if self.path == '/materials':
+                from project_materials import action
+                result = action(self.server.tasks_path.parent, body)
+                self.send_response(200); self.send_header('Content-Type','application/json'); self.send_header('Cache-Control','no-store'); self.end_headers(); self.wfile.write(json.dumps(result).encode()); return
             if self.path in {'/master-state','/master-message','/master-confirm'}:
                 if not getattr(self.server,'independent_workspace',False):raise ValueError('Coordinator is not enabled')
                 from master_chat import view,submit as master_submit,confirm
@@ -204,6 +219,19 @@ class Handler(BaseHTTPRequestHandler):
             workspace=self.server.tasks_path.parent.resolve() if self.server.tasks_path else None
             payload=json.dumps(dict(application='crews-bot',protocol=1,workspace_id=hashlib.sha256(str(workspace).encode()).hexdigest() if workspace else None,chat=bool(getattr(self.server,'independent_workspace',False)),runtime=getattr(self.server,'workspace_runtime','codex'))).encode()
             self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
+        if route == '/project-material':
+            try:
+                from project_materials import open_material
+                query = parse_qs(urlsplit(self.path).query)
+                name = query.get('file',[''])[0]
+                payload = open_material(self.server.tasks_path.parent, query.get('project',[''])[0], name)
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/plain; charset=utf-8' if Path(name).suffix.lower() in {'.md','.txt','.csv','.json'} else 'application/octet-stream')
+                self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Cache-Control','no-store')
+                self.send_header('Content-Security-Policy',"default-src 'none'; sandbox")
+                self.end_headers(); self.wfile.write(payload)
+            except (OSError, ValueError, KeyError): self.send_error(404, 'Material missing, unreadable or outside the selected scope')
+            return
         if route == '/artifact':
             try:
                 content = self.server.dashboard_path.read_text()
@@ -283,7 +311,9 @@ class Handler(BaseHTTPRequestHandler):
                 content=b'<!doctype html><html><head><meta charset="utf-8"><title>Crews Bot - Codex</title>'+styles+b'</head><body><main><a href="/dashboard.html">Back to Dashboard</a></main></body></html>'
                 content+=b'<script>'+ (D/'master_ui.js').read_bytes().replace(b'__ACTION_TOKEN__',self.server.token.encode()).replace(b'__WORKSPACE_MODE__',getattr(self.server,'workspace_runtime','codex').encode())+b'</script>'
         if route != '/design':
-            content=content.replace(b'</head>',b'<script>'+(D/'action_session.js').read_bytes()+b'</script></head>',1)
+            session_script=b'<script>'+(D/'action_session.js').read_bytes()+b'</script>'
+            if b'</head>' in content: content=content.replace(b'</head>',session_script+b'</head>',1)
+            else: content=content.replace(b'<script',session_script+b'<script',1)
         self.send_response(200)
         self.send_header('Content-Type', ('text/plain' if route == '/design' else 'text/html') + '; charset=utf-8')
         self.send_header('Cache-Control', 'no-store')
@@ -343,7 +373,7 @@ if __name__ == '__main__':
         if not server.tasks_path or not server.workflows_path:
             parser.error('Schedules requires tasks and workflows')
         from schedules import Scheduler
-        server.schedules = Scheduler(server.tasks_path, args.schedules_db)
+        server.schedules = Scheduler(server.tasks_path, args.schedules_db, server.server_port)
         if args.plan_preview:
             server.schedules.path = server.dashboard_path.with_suffix('.schedules.sqlite')
     server.worker=None
@@ -357,5 +387,6 @@ if __name__ == '__main__':
     except KeyboardInterrupt:
         pass
     finally:
+        if server.schedules:server.schedules.stop.set()
         if server.worker:server.worker.close()
         server.server_close()

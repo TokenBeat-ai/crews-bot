@@ -28,3 +28,7 @@ If you copied or cloned the repository and used it directly, there is nothing to
 ### Usage snapshot compatibility
 
 The current collector may save an optional `cost_basis` field in `workspace/usage.snapshot.json` after validating a cumulative source. Earlier collectors reject that newer snapshot format. Before updating, keep a local backup of the usage snapshot as well as the installation state. If rolling back to an earlier collector, restore its compatible snapshot backup; do not remove validation guards or change task records. A historical source-change warning is retained, while a freshly validated current cumulative vector can be estimated without reconstructing historical costs.
+
+### Compressed Codex Desktop evidence
+
+Native Desktop logs may be stored as `.jsonl.zst` while the native index retains the original `.jsonl` path. Activity observation reads that exact compressed sibling with the local `zstd` decoder when the original is absent. No transcript discovery or decompressed file export is performed. Install `zstd` if compressed-source observations report unavailable; missing, invalid or over-budget evidence remains Unknown. Current running logs take precedence. Unknown retains saved Task state with an explicit uncertainty message; it does not imply execution or acceptance.

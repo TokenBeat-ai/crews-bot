@@ -61,3 +61,15 @@ Some long-running tasks deliver under a different server turn ID. The coordinato
 ## Automatic observation and replies
 
 See [SYNCHRONIZATION.md](SYNCHRONIZATION.md). The service uses bounded status-first observation and a separate explicit reply queue. Only a successful correlated settlement plus validated output produces Awaiting review. A missing settlement or intermediate file is not completion.
+
+## Text skills from Coordinator
+
+After explicit dispatch confirmation, the selected SKILL.md text is sent to
+the chosen Bot as part of the bounded message. No local skill paths, companion
+files or tool grants are attached automatically. The send record fingerprints
+the full message. The Bot does not need to publish its own skill inventory.
+
+An isolated preview can use an existing authorized test connection by setting
+CREWS_GROK_AUTH_WORKSPACE to its workspace directory for the server process.
+The connection uses that directory's normal token refresh and storage. Leave
+this unset for the default workspace account.

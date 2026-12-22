@@ -75,7 +75,7 @@ predecessor are recorded explicitly; old outputs remain available in Dashboard.
   Removed Dashboard tasks retain reservations in archived records.
 - Disable new dispatch by stopping use of `run`; existing native sessions keep
   running. This integration provides no hard-cancel, daemon restart or cleanup command.
-- This reader allows Claude CLI 2.1.335/2.1.336 and uses structured status plus the scoped per-session
+- This reader allows Claude CLI 2.1.335/2.1.336/2.1.355 and uses structured status plus the scoped per-session
   JSONL format tested with the recorded local version. Unknown formats fail closed.
   Only the matching dispatch's final text is exported, never whole transcripts.
   Text output is limited to 12 KB; transcript reading to 8 MiB. Files retain the
@@ -109,3 +109,11 @@ Message IDs deduplicate repeated assistant blocks and copied history. Monotonic 
 ## Dashboard continuation
 
 [SYNCHRONIZATION.md](SYNCHRONIZATION.md) adds automatic native observation and the Task details reply queue. A delivered but unaccepted version can be explicitly revised with its manifest basis; v1 is never silently accepted. Observation cannot launch, attach or generate an agent-view summary. The isolated JSON observer is currently supported on macOS.
+
+### Cross-agent skill requests
+
+The dashboard coordinator can propose a skill from any approved catalog folder
+for a Codex or Claude Code task. The proposal identifies the source and executor.
+Confirmation transfers the verified SKILL.md text to the selected executor.
+The adapter does not install the skill or transfer sibling scripts, assets,
+credentials or tool permissions. For text-only Claude tasks, tools remain off.

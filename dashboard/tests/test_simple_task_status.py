@@ -36,6 +36,6 @@ class SimpleTaskStatusTests(unittest.TestCase):
     def test_old_confirmed_terminal_observation_remains_idle(self):
         from chat_activity import collect
         self.task['chat_links']=[self.link]
-        self.task['execution']={'attempts':[dict(id='A1',provider='codex',remote_session={'id':self.link['id']},phase='reported_complete',artifacts=[],observation={'observed_at':'2020-01-01T00:00:00+00:00'})]}
+        self.task['execution']={'attempts':[dict(id='A1',provider='codex',codex={'transport':'app-server'},remote_session={'id':self.link['id']},phase='reported_complete',artifacts=[],observation={'observed_at':'2020-01-01T00:00:00+00:00'})]}
         (self.w/'tasks.json').write_text(json.dumps({'tasks':[self.task]}));observations=collect(self.w)
         self.assertEqual(observations[key(self.link)]['activity'],'idle');self.assertEqual(state(self.task,observations),'review')

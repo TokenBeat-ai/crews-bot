@@ -85,3 +85,8 @@ Continue the same goal under the existing Task; create a new Task only for a dis
 ## Unified Task progress
 
 Reload current general/task-status.md. Any linked Chat Running means In Progress; started work with all Chats Idle automatically enters In Review. Unknown preserves the saved state. Completed requires authorized acceptance. Register actual results as part of normal completion, but registration does not gate In Review. Do not infer acceptance from Idle. These rules supersede prior explicit-submission-only state instructions.
+
+If startup reports pending_skill_folders, mention the detected agent and folder
+and offer the Skills page (#skills) for confirmation via Include folder. Never add
+folders automatically. For skill requests follow “Selecting local skills” in
+the current router. A folder listing alone does not imply native registration.

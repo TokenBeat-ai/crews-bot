@@ -95,7 +95,8 @@ class Auth:
             return d
 
 class Client:
-    def __init__(self, workspace): self.auth=Auth(workspace)
+    def __init__(self, workspace):
+        self.auth=Auth(os.environ.get('CREWS_GROK_AUTH_WORKSPACE') or workspace)
     def rpc(self, method, body):
         d=self.auth.token(); prev=165; out=[]
         for i,x in enumerate(int(time.time()*1000/1000000).to_bytes(6,'big')):
@@ -129,7 +130,7 @@ def publish(workspace):
 from coordinator_entry import guarded
 
 @guarded()
-def send(workspace, tid, bot, revision, client):
+def send(workspace, tid, bot, revision, client, *, skill_text="", local_scope=None):
     w=Path(workspace);path=w/'tasks.json'
     uuid.UUID(bot)
     bots=client.bots()
@@ -153,6 +154,11 @@ def send(workspace, tid, bot, revision, client):
                 old=active(other)
                 if old.get('direct',{}).get('bot')==bot and old['phase'] not in ('accepted','review','reported_complete'): raise ConnectionError('bot_has_unresolved_task')
         text='Execute this authorized task. Return substantive results and requested attachments in this conversation. Do not access the coordinator local filesystem. Remote completion is subject to coordinator review. Prefix your final substantive text result with CREWS_RESULT.\n'+json.dumps(payload,ensure_ascii=False)
+        if local_scope:
+            from agent_folders import grok_instruction
+            text = grok_instruction(w, local_scope) + '\nPrefix your final result with CREWS_RESULT.\n' + json.dumps(payload, ensure_ascii=False)
+        if skill_text:
+            text += skill_text
         mid=str(uuid.uuid4())
         a['direct']=dict(bot=bot,message_id=mid,baseline=cursor,payload_sha256=digest(text.encode()),reserved_at=now(),last_fingerprint=None)
         a['bot_id']=bot;a['phase']='sending';project(task)

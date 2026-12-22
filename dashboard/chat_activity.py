@@ -10,32 +10,15 @@ from task_chats import links, key
 
 
 def desktop_activity(sid, home=None):
-    home=Path(home or os.environ.get('CODEX_HOME',str(Path.home()/'.codex'))).resolve()
-    sid=str(uuid.UUID(sid))
-    db=sqlite3.connect((home/'state_5.sqlite').as_uri()+'?mode=ro',uri=True)
-    try:row=db.execute('select rollout_path from threads where id=?',(sid,)).fetchone()
-    finally:db.close()
-    if not row:raise ValueError('Registered Chat is unavailable')
-    path=Path(row[0]);resolved=path.resolve()
-    if path.is_symlink() or not any(resolved.is_relative_to(home/x) for x in ('sessions','archived_sessions')):raise ValueError('Invalid registered path')
-    # Stream a fixed-size snapshot of the whole log. A long turn may start far
-    # before the final 4 MB; retain lifecycle state, never the transcript.
+    from desktop_log import events
     turn=None;activity='unknown';stamp=None
-    with path.open('rb') as f:
-        size=os.fstat(f.fileno()).st_size
-        first=json.loads(f.readline(65536))
-        if first.get('type')!='session_meta' or first.get('payload',{}).get('id')!=sid:raise ValueError('Identity mismatch')
-        while f.tell()<size:
-            line=f.readline(size-f.tell())
-            if not line.endswith(b'\n'):break # writer has not finished this event
-            try:event=json.loads(line)
-            except ValueError:continue
-            p=event.get('payload',{})
-            if event.get('type')!='event_msg' or p.get('thread_id',sid)!=sid:continue
-            if p.get('type')=='task_started' and p.get('turn_id'):
-                turn=p['turn_id'];activity='running';stamp=event.get('timestamp')
-            elif turn and p.get('turn_id')==turn and p.get('type') in {'task_complete','turn_aborted'}:
-                activity='idle';stamp=event.get('timestamp')
+    for event in events(sid,home):
+        p=event.get('payload',{})
+        if not isinstance(p,dict) or event.get('type')!='event_msg' or p.get('thread_id',sid)!=sid:continue
+        if p.get('type')=='task_started' and p.get('turn_id'):
+            turn=p['turn_id'];activity='running';stamp=event.get('timestamp')
+        elif turn and p.get('turn_id')==turn and p.get('type') in {'task_complete','turn_aborted'}:
+            activity='idle';stamp=event.get('timestamp')
     if activity=='running':
         try:
             age=(datetime.now(timezone.utc)-datetime.fromisoformat(stamp.replace('Z','+00:00'))).total_seconds()
@@ -49,6 +32,9 @@ def collect(workspace, home=None):
     managed={}
     for t in data['tasks']:
         for a in t.get('execution',{}).get('attempts',[]):
+            # A manual registration can carry a Desktop ID without a CLI binding.
+            # It is provenance, not native adapter evidence; observe the exact log.
+            if a.get('provider')=='codex' and not a.get('codex'):continue
             sid=a.get('claude',{}).get('session_id') or a.get('remote_session',{}).get('id')
             if a['provider']=='grok_bot':sid=a.get('direct',{}).get('bot') or a.get('bot_id')
             if sid:
@@ -69,7 +55,7 @@ def collect(workspace, home=None):
             row={'activity':'unknown','source':'No supported current native observation','observed_at':now()}
             if link['provider']=='codex' and link['host']=='local' and link['kind']=='chat':
                 try:row=desktop_activity(link['id'],home)
-                except (OSError,ValueError,TypeError,sqlite3.Error):row['source']='Registered native evidence unavailable'
+                except (OSError,ValueError,TypeError,sqlite3.Error):row['source']='Registered native evidence unavailable (missing, unreadable, invalid or unsupported compression)'
             result[k]=row
     target=w/'.chat-activity.json';temp=target.with_suffix('.tmp');temp.write_text(json.dumps({'observed_at':now(),'chats':result},ensure_ascii=False));os.replace(temp,target)
     return result
