@@ -20,6 +20,13 @@ def state(task,observations):
     started=task.get('has_started') or task.get('started_at') or current in {'running','review','blocked'} or task.get('execution',{}).get('attempts') or any(row.get('turn_id') or row.get('event_at') for row in rows)
     return 'review' if started else current
 
+def activity_note(task, observations):
+    rows=[observations.get(key(link),{}) for link in links(task)]
+    if any(row.get('activity')=='running' for row in rows):return 'A linked Chat is Running.'
+    if not rows or any(row.get('activity')!='idle' for row in rows):
+        return 'Current Chat activity cannot be confirmed. The saved Task state is retained; inspect unavailable Chat evidence.'
+    return 'All linked Chats are Idle. Review the available results.'
+
 def renewed(task,observations):
     # Compatibility for delivery receipts: a live turn pauses readiness only.
     return []
@@ -34,8 +41,8 @@ def reconcile(workspace,observations):
             if task['id'] in excluded:continue
             target=state(task,observations)
             if target==task['status']:
-                if task.get('next','').startswith('A linked Chat resumed after delivery.'):
-                    task['next']='A linked Chat is Running.' if target=='running' else 'Review the available results.'
+                if target=='running' or task.get('next','').startswith(('A linked Chat', 'Current Chat activity cannot be confirmed.')):
+                    task['next']=activity_note(task,observations)
                 continue
             if task['status']=='done':
                 task.pop('acceptance',None);task['verified_at']=''
@@ -43,5 +50,5 @@ def reconcile(workspace,observations):
             for request in task.get('review_requests',[]):
                 if request['status'] in {'queued','reserved','running'}:request.update(status='stale',note='Task activity changed; review the current result.')
             task['status']=target;task['has_started']=True
-            task['next']=('A linked Chat is Running.' if target=='running' else 'All linked Chats are Idle. Review the available results.')
+            task['next']=activity_note(task,observations)
             task_event(task,'activity_running' if target=='running' else 'activity_idle','Native Chat activity',task['next'])

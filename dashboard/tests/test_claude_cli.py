@@ -274,6 +274,12 @@ class ClaudeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'not_trusted'):Native().version(str(self.root/'untrusted'))
             command.assert_not_called()
         self.assertFalse(Path(str(config)+'.json').exists())
+    def test_cross_agent_skill_reaches_prompt(self):
+        with patch.object(self.native,'launch',wraps=self.native.launch) as launch:
+            self.run_task(dict(self.spec(),skill_text='\nTest method from approved source'))
+            self.assertIn('Test method from approved source',launch.call_args.args[1])
+            self.assertNotIn('Test method from approved source',self.path.read_text())
+
     def test_unsupported_version_fails_before_launch(self):
         config=self.root/'isolated-config';cwd=self.root/'trusted';cwd.mkdir()
         Path(str(config)+'.json').write_text(json.dumps({'projects':{str(cwd):{'hasTrustDialogAccepted':True}}}))

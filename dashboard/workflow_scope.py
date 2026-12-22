@@ -45,7 +45,10 @@ def outputs(names):
 def resolve(workspace,plan,message):
     selected=plan.get('workflow_id','');paths=plan.get('context_files',[])
     if not isinstance(paths,list) or len(paths)>10 or any(not isinstance(p,str) for p in paths):raise ValueError('Invalid context files')
-    allowed=inputs(message);workflow=None
+    from agent_folders import references
+    refs = references(workspace, message, plan.get('provider', 'unknown'))
+    allowed=inputs(message)+list(refs);workflow=None
+    paths=list(dict.fromkeys([*paths,*refs]))
     if selected:
         workflow=next((r for r in catalog(workspace) if r['id']==selected),None)
         if not workflow:raise ValueError('Workflow is not in the real registry')
@@ -54,7 +57,12 @@ def resolve(workspace,plan,message):
     if len(paths)>10:raise ValueError('At most ten input files including the workflow')
     manifests=[read_input(p) for p in paths]
     if sum(x['size'] for x in manifests)>200000:raise ValueError('Context bundle exceeds 200 KB')
-    return {'workflow':workflow,'context':manifests,'output_files':outputs(plan.get('output_files',[]))}
+    scope = {'workflow':workflow,'context':manifests,'output_files':outputs(plan.get('output_files',[]))}
+    if refs: scope['folder_refs'] = refs
+    if workflow:
+        manifest = next(m for m in manifests if m['path'] == workflow['path'])
+        scope['method_ref'] = {'id': workflow['id'], 'path': workflow['path'], 'sha256': manifest['sha256']}
+    return scope
 
 
 def verify(scope):

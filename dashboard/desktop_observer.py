@@ -12,19 +12,9 @@ from task_review import save_artifact
 MAX_LOG=32*1024*1024
 
 def read_session(sid,home=None):
-    sid=str(uuid.UUID(sid));home=Path(home or os.environ.get('CODEX_HOME',str(Path.home()/'.codex'))).resolve()
-    db=sqlite3.connect((home/'state_5.sqlite').as_uri()+'?mode=ro',uri=True)
-    try:row=db.execute('select rollout_path from threads where id=?',(sid,)).fetchone()
-    finally:db.close()
-    if not row:raise ValueError('Registered Desktop chat not found')
-    p=Path(row[0]);resolved=p.resolve()
-    if p.is_symlink() or not any(resolved.is_relative_to(home/x) for x in ['sessions','archived_sessions']):raise ValueError('Invalid Desktop session path')
-    if p.stat().st_size>MAX_LOG:raise ValueError('Desktop log exceeds the supported read budget')
-    raw=p.read_bytes()
-    if len(raw)>MAX_LOG:raise ValueError('Desktop log exceeds the supported read budget')
-    lines=[json.loads(l) for l in raw.split(b'\n')[:-1] if l.strip()]
-    meta=next((x.get('payload',{}) for x in lines if x.get('type')=='session_meta'),{})
-    if meta.get('id')!=sid:raise ValueError('Desktop chat identity mismatch')
+    from desktop_log import events
+    lines=list(events(sid,home,budget=MAX_LOG))
+    raw=canonical(lines)
     turn=None;activity='unknown';answer='';ended=None
     for e in lines:
         q=e.get('payload',{})

@@ -83,3 +83,18 @@ python3 -m unittest discover -s dashboard/tests
 ## Task–Chat relationships
 
 See [TASK-CHATS.md](TASK-CHATS.md) for explicit history links, primary navigation, safe queued replies, migration and shared usage reconciliation. This capability does not authorize native dispatch or live data migration.
+
+## Dashboard navigation
+
+Open **Tasks** to review work or **Schedule** to check upcoming runs when enabled.
+Under **Resources**, choose **Workflows**, **Skills**, **Agents** or **Folders**.
+Use **Usage** to switch between **Details** and **Statistics**.
+**Getting Started** is in the header.
+
+The Skills page lists local instructions from approved folders. Review detected
+folders before including them. Agents need access to a skill and its dependencies
+to use it. Workflows describe reusable processes and can reference project files.
+
+For local file organization, open **Resources → Folders**. Select a folder,
+review the organization plan and confirm changes before applying them.
+See the [project materials contract](../docs/project-materials-contract.md).

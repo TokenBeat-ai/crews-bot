@@ -28,7 +28,10 @@ class WorkspaceHTTP(unittest.TestCase):
   with self.assertRaises(HTTPError):self.post('/workspace-submit')
   with urlopen(self.url) as r:self.assertNotIn('workspace-form',r.read().decode())
   self.server.independent_workspace=True
-  with urlopen(self.url) as r:self.assertEqual(r.read(),(self.w/'dashboard.html').read_bytes().replace(b'__ACTION_TOKEN__',b'fixture').replace(b'</head>',b'<script>'+(Path(__file__).resolve().parents[1]/'action_session.js').read_bytes()+b'</script></head>',1))
+  with urlopen(self.url) as r: served=r.read()
+  guard=b'<script>'+(Path(__file__).resolve().parents[1]/'action_session.js').read_bytes()+b'</script>'
+  self.assertEqual(served.count(guard),1)
+  self.assertEqual(served.replace(guard,b'',1),(self.w/'dashboard.html').read_bytes().replace(b'__ACTION_TOKEN__',b'fixture'))
   with urlopen(self.url+'/conversation') as r:
    html=r.read().decode();self.assertIn('workspace-form',html);self.assertNotIn('__ACTION_TOKEN__',html)
  def test_status_is_explicit_readonly_operation(self):

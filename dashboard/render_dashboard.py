@@ -120,7 +120,8 @@ def render(tasks_path, workflows_path, output, workspace_path=None):
             task['review_view']['ready']=False
             task['review_view']['reason']='A linked Chat is Running. Wait for it to stop before accepting this delivery.'
         elif any(link['activity']=='unknown' for link in task['chat_view']['links']):
-            task['next']+=' Some Chat activity is Unknown; the saved Task state is retained.'
+            from task_resumption import activity_note
+            task['next']=activity_note(original_tasks[task['id']],activities)
     data['chat_usage']=reconcile(list(original_tasks.values()),data['usage'],data['claude_usage'],archived=data.get('archived_tasks',[]))
     data['workflow_scope'] = workflow_scope
     for w in workflows:
@@ -152,7 +153,7 @@ def render(tasks_path, workflows_path, output, workspace_path=None):
     data['tasks_revision'] = hashlib.sha256(tasks_path.read_bytes()).hexdigest()
     data['snapshot_generated_at'] = datetime.now(timezone.utc).isoformat()
     data['snapshot_revision'] = hashlib.sha256(encode([data, workflows]).encode()).hexdigest()
-    html = (D / 'template.html').read_text(encoding='utf-8').replace('__CHAT_UI__',(D / 'chat_ui.js').read_text(encoding='utf-8')).replace('__TASK_DATA__', encode(data)).replace('__WORKFLOW_DATA__', encode(workflows))
+    html = (D / 'template.html').read_text(encoding='utf-8').replace('__AGENTS_UI__',(D / 'agents_ui.js').read_text(encoding='utf-8')).replace('__SKILLS_UI__',(D / 'skills_ui.js').read_text(encoding='utf-8')).replace('__MATERIALS_UI__',(D / 'materials_ui.js').read_text(encoding='utf-8')).replace('__CHAT_UI__',(D / 'chat_ui.js').read_text(encoding='utf-8')).replace('__TASK_DATA__', encode(data)).replace('__WORKFLOW_DATA__', encode(workflows))
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=output.parent, delete=False) as f:
         f.write(html)

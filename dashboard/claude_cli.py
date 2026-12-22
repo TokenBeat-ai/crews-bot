@@ -51,7 +51,7 @@ class Native:
         if not trusted:
             raise ValueError('native_workspace_not_trusted_open_claude_in_execution_directory_first')
         value = self.run(['--version'], cwd).strip()
-        if not re.fullmatch(r'2\.1\.(?:335|336) \(Claude Code\)', value):
+        if not re.fullmatch(r'2\.1\.(?:335|336|337|355) \(Claude Code\)', value):
             raise ValueError('unsupported_cli_version')
         return value
 
@@ -66,7 +66,10 @@ class Native:
         if binding.get('session_settings'):
             args += ['--settings', json.dumps(binding['session_settings'])]
         # Explicit opt-in profile for tiny text trials; regular work uses native tools/settings.
-        if binding['text_only']:
+        if binding['text_only'] and binding.get('context_files'):
+            # A text response can still require native reads of confirmed inputs.
+            args += ['--tools', 'Read', '--strict-mcp-config']
+        elif binding['text_only']:
             args += ['--safe-mode', '--tools', '', '--strict-mcp-config', '--effort', 'low']
         if binding.get('predecessor'):
             args += ['--resume', binding['predecessor']]
@@ -302,6 +305,8 @@ def execute(workspace, spec, revision, native=None):
     # The business task must be visible even while native launch is still pending.
     publish(w)
     prompt = binding['marker']+'\n'+fields['goal']+'\nAuthorization: '+fields['authorization']+'\nAcceptance: '+fields['acceptance']
+    if spec.get('skill_text'):
+        prompt += spec['skill_text']
     if context_files:
         prompt += '\nRead and follow these authorized local workflow/input files: '+json.dumps(context_files)
     prompt += '\nPrefer native Read/Glob/Grep and Write/Edit over shell commands. Only the explicitly authorized input files, output files and public web tools are pre-approved; other actions may require permission.'
