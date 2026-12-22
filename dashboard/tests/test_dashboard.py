@@ -32,6 +32,13 @@ class DashboardTests(unittest.TestCase):
     def tearDown(self): self.temp.cleanup()
     def payload(self, id):
         return json.loads(re.search(r'<script type="application/json" id="'+id+r'">(.*?)</script>', self.output.read_text(),re.S).group(1))
+    def test_workbench_embedded_in_dashboard(self):
+        render(self.tasks, self.workflows, self.output)
+        page = self.output.read_text(encoding='utf-8')
+        self.assertIn((D / 'workbench.css').read_text(encoding='utf-8'), page)
+        self.assertEqual(page.count('<style id="workbench">'), 1)
+        self.assertEqual(self.payload('data')['tasks'][0]['title'], self.task['title'])
+
     def test_custom_identity_and_source_preserved(self):
         render(self.tasks,self.workflows,self.output)
         items=self.payload('workflow-data')
