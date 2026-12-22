@@ -76,10 +76,22 @@ class PlanTests(unittest.TestCase):
             db.commit()
         self.assertEqual(len(self.call()['items']),1)
         self.assertEqual(self.call()['items'][0]['source'],'heartbeat')
-        self.call('link',schedule='h',task='T101')
-        self.assertEqual(self.call()['items'][0]['tasks'],['T100','T101'])
-        self.call('link',schedule='h',task='')
         self.assertEqual(self.call()['items'][0]['tasks'],['T100'])
+
+    def test_link_chat(self):
+        cid=self.tasks[0]['chat_links'][0]['id']
+        with self.assertRaises(ValueError):self.call('link_chat',schedule='h',chat=cid)
+        with self.assertRaises(ValueError):self.call('link_chat',schedule='c',chat=str(uuid.uuid4()))
+        self.call('link_chat',schedule='c',chat=cid)
+        row=next(r for r in self.call()['rows'] if r['id']=='c')
+        self.assertEqual(row['chat'],cid)
+        self.assertEqual(row['via'],['T100'])
+        self.assertTrue(row['manual'])
+        self.tasks[0]['chat_links']=[]
+        self.path.write_text(json.dumps(dict(tasks=self.tasks)))
+        self.assertEqual(next(r for r in self.call()['rows'] if r['id']=='c')['via'],[])
+        self.call('link_chat',schedule='c',chat='')
+        self.assertIsNone(next(r for r in self.call()['rows'] if r['id']=='c')['chat'])
 
     def test_closed_and_stale(self):
         self.tasks[2]['status']='done'
@@ -89,7 +101,6 @@ class PlanTests(unittest.TestCase):
         self.db.unlink()
         self.assertTrue(self.call()['error'])
         self.assertEqual(self.call()['items'],[])
-
     def test_read_only_native_history(self):
         before = self.db.read_bytes(), self.path.read_bytes()
         rows = {r['id']:r for r in self.call()['rows']}

@@ -69,7 +69,9 @@ For example, a marketing team might see these entries in **All Schedules**.
 | Weekly sales report | Cron | Friday, 15:00 | Each run's own chat |
 | Launch checklist | Heartbeat | Paused | Original chat |
 
-Link a schedule to a task to find it again from the task card. **Refresh dashboard** updates both views. Crews Bot reads schedules locally. Create, edit or pause them in Codex.
+**Linked Chat** opens the conversation. If that chat belongs to a task, **Linked Task** opens the task card. Review its status, agent, due date and next step at a glance when available. A completed task can still have an active schedule.
+
+If a schedule has no chat, choose **Link a Chat** to add a local reference. **Refresh dashboard** updates both views. Crews Bot reads schedules locally. Create, edit or pause them in Codex.
 
 [Enable Schedule on your local dashboard](dashboard/SCHEDULES.md)
 

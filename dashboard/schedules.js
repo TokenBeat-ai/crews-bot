@@ -11,13 +11,19 @@
  #schedules-page summary{cursor:pointer}
  #schedules-page a{color:var(--accent);overflow-wrap:anywhere}
  #schedules-page input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:var(--accent)}
+ #schedules-page .linked-records{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:baseline;column-gap:16px;row-gap:8px;margin:12px 0;width:100%}
+ #schedules-page .linked-records a{color:var(--accent);font:inherit;text-decoration:none;overflow-wrap:anywhere}
+ #schedules-page .linked-records a:hover{text-decoration:underline}
+ #schedules-page .task-summary{min-width:0;overflow-wrap:anywhere}
+ #schedules-page .task-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ #schedules-page .task-facts{font-size:13px;line-height:1.55;margin-top:4px}
  #schedules-page .brief-item{border-top:1px solid var(--line);padding-top:12px;margin-top:16px}
  `));
  if(window.schedulePreview){
    el('owner').textContent='Local preview · Tasks are read-only. Schedule changes stay in this preview.';
  }
  const byId=id=>tasks.find(t=>t.id===id);
- const label=id=>id+' · '+(byId(id)?.title||'Unavailable');
+
  const controls=(...nodes)=>{const x=text('div','','controls');x.append(...nodes);return x};
  function button(title,fn,cls=''){const b=text('button',title,cls);b.type='button';b.onclick=fn;return b}
  function select(options,value){
@@ -28,7 +34,7 @@
  function field(name,input){const l=text('label',name+' ');l.append(input);return l}
  function chat(id,name){const a=text('a',name);a.href='codex://threads/'+id;return a}
  const local=t=>t?new Date(t).toLocaleString():'Not recorded';
- const related=r=>[...new Set([...r.via,r.direct].filter(Boolean))];
+ const related=r=>r.via;
  let model,busy=false;
  const notice=text('p','','notice');notice.setAttribute('role','status');
  async function load(op='view',extra={}){
@@ -62,6 +68,60 @@
    const a=[...el('tasks').querySelectorAll('[data-task-id]')].find(x=>x.dataset.taskId===id);
    if(a){const d=a.querySelector('details');if(d)d.open=true;a.scrollIntoView({block:'center'})}
  }
+ function linkedChat(r,cid=r.chat){
+   const line=text('div','','controls');
+   const entry=model.chats[cid];
+   if(entry){
+     line.className='linked-records';
+     const target=text('div','');
+     target.append(chat(cid,entry.name+' ↗'));
+     line.append(text('span','Linked Chat','muted'),target);
+     for(const id of entry.tasks){
+       const t=byId(id);
+       const title=(t?.title||id).replace(id+'-','');
+       const name=t?.work_type&&title.startsWith(t.work_type+'-')?title.slice(t.work_type.length+1):title;
+       const task=text('a',(name===id?id:id+' · '+name)+' →','chat-target');
+       task.href='#progress';
+       task.title='Open task '+id;
+       task.onclick=e=>{e.preventDefault();openTask(id)};
+       const info=text('div','','task-summary'),heading=text('div','','task-heading');
+       heading.append(task);info.append(heading);
+       if(t){
+         const status=t.status==='cancelled'?'Cancelled':labels[t.main_status]||t.status;
+         const badge=text('span',status,'pill');badge.dataset.status=t.main_status;heading.append(badge);
+         const agent=({codex:'Codex',claude_code:'Claude Code',grok_bot:'Grok Bot'})[t.execution_provider]||t.execution_provider||t.agent_id;
+         const facts=[t.work_type,agent&&'Agent: '+agent,t.due_at&&'Due: '+formatDateTime(t.due_at),t.verified_at&&'Verified: '+formatDateTime(t.verified_at)].filter(Boolean);
+         if(facts.length)info.append(text('div',facts.join(' · '),'task-facts muted'));
+         if(t.main_status!=='done'&&t.status!=='cancelled'&&t.next?.trim()){
+           const next=text('div','Next: '+t.next.slice(0,120)+(t.next.length>120?'…':''),'task-facts');
+           next.title=t.next;info.append(next);
+         }
+       }
+       line.append(text('span','Linked Task','muted'),info);
+     }
+     if(r.manual&&cid===r.chat){
+       const remove=button('Unlink',()=>load('link_chat',{schedule:r.id,chat:''}));
+       remove.title='Remove this dashboard link only';
+       target.append(remove);
+     }
+     return line;
+   }
+   const picker=text('details','');
+   picker.append(text('summary','+ Link a Chat'));
+   const choices=Object.values(model.chats).sort((a,b)=>a.name.localeCompare(b.name));
+   const x=select([['','Choose a chat'],...choices.map(c=>[c.id,c.name+' · '+c.id.slice(0,8)])],'');
+   const input=text('input','');input.placeholder='Chat ID or codex://threads/…';
+   input.oninput=()=>{if(input.value)x.value=''};
+   x.onchange=()=>{if(x.value)input.value=''};
+   const save=button('Link chat',()=>{
+     const id=x.value||input.value.trim().replace(/^codex:\/\/threads\//,'').split(/[?#]/)[0];
+     if(!id){input.focus();return}
+     load('link_chat',{schedule:r.id,chat:id})
+   });
+   picker.append(controls(field('Chat',x),field('Or paste',input),save),
+     text('small','Dashboard link only. This does not change where Codex runs.','muted'));
+   line.append(picker);return line;
+ }
  let all=false;
  function today(){
    const complete=model.items.filter(x=>x.done).length;
@@ -83,8 +143,7 @@
      row.append(name);
      const actions=controls();
      if(item.at)actions.append(text('span',new Date(item.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+' · '+item.source));
-     if(item.chat)actions.append(chat(item.chat,'Open chat ↗'));
-     for(const id of item.tasks)actions.append(button('Open task '+id,()=>openTask(id)));
+     actions.append(linkedChat(model.rows.find(r=>r.id===item.schedule),item.chat));
      row.append(actions);box.append(row);
    }
    box.append(text('small','Checking an item changes only today’s list. Tasks and future runs stay unchanged.','muted'));
@@ -116,13 +175,10 @@
    if(!model.rows.length&&!model.error)page.append(text('p','No schedules found.','muted'));
    for(const r of model.rows){
        const a=text('article','');page.append(a);
-       a.append(text('small',r.kind==='heartbeat'?'Heartbeat · Same chat':r.kind==='cron'?'Cron · New chat per run':'Unknown type'),
+       a.append(text('small',r.kind==='heartbeat'?'Heartbeat':r.kind==='cron'?'Cron':'Unknown type'),
          text('h3',r.name+' · '+r.status),text('p',cadence(r.rrule)),
          text('p','Next run · '+(r.status==='ACTIVE'&&r.next_run_at?local(r.next_run_at):'Not scheduled')+'   /   Last run · '+local(r.last_run_at)));
-       if(r.chat)a.append(chat(r.chat,'Open source chat ↗'));
-       for(const id of related(r))a.append(controls(text('span',r.via.includes(id)?'Via chat':'Direct'),button(label(id),()=>openTask(id))));
-       const x=select([['','No direct link'],...tasks.map(t=>[t.id,label(t.id)])],r.direct||'');
-       const manage=text('details','');manage.append(text('summary',r.direct?'Change task link':'Link a task'),controls(field('Direct task link',x),button('Save link',()=>load('link',{schedule:r.id,task:x.value}))));a.append(manage);
+       a.append(linkedChat(r));
        if(r.kind==='cron'||r.runs.length){
          const d=text('details','');d.append(text('summary','Recent runs · '+r.runs.length));
          for(const run of r.runs)d.append(controls(text('span',local(run.at)+' · '+run.status),run.id?chat(run.id,'Open run ↗'):text('span','No thread available')));

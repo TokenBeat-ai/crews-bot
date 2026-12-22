@@ -14,7 +14,7 @@ To render without serving, use `render_dashboard.py` (same arguments, `--output`
 
 ## Behavior
 
-- **[Schedule](SCHEDULES.md)** shows today’s scheduled work and all Codex schedules when enabled. Review runs, check off individual occurrences and link tasks locally.
+- **[Schedule](SCHEDULES.md)** shows today’s scheduled work and all Codex schedules when enabled. Review runs, check off individual occurrences and link chats locally. Associated tasks appear automatically.
 
 - **All tasks** use exactly Not started, In progress, Pending and Completed. Pending includes review, input/permission waits and unknown/failure cases; Next step/details retain the specific reason. Acceptance remains explicit.
 - **Automatic native observation** runs independently of the browser. Task details provides a durable reply queue; old results and unsent drafts survive updates.

@@ -44,13 +44,43 @@ class Scheduler:
         self.lock = threading.Lock()
 
 
+def chat_index(tasks, rows, database, selected=None):
+    """Expose registered Chats and exact references only, never prompt text."""
+    index = {}
+    def add(cid):
+        if cid:
+            return index.setdefault(cid,dict(id=cid,name='',tasks=[]))
+    for t in tasks:
+        for link in links(t):
+            if (link['provider'],link['host'],link['kind']) == ('codex','local','chat'):
+                entry=add(link['id'])
+                entry['tasks'].append(t['id'])
+                entry['name']=entry['name'] or link.get('name','')
+    for row in rows:
+        add(row['chat'])
+        for run in row['runs']:
+            add(run['id'])
+    try:
+        path=database.resolve().parent.parent/'state_5.sqlite'
+        if database.name=='codex.db' and path.is_file():
+            with closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,timeout=1)) as db:
+                for cid in set(index) | ({selected} if selected else set()):
+                    record=db.execute('SELECT name FROM threads WHERE id=? AND archived=0',(cid,)).fetchone()
+                    if record:
+                        entry=add(cid)
+                        entry['name']=(record[0] or '').strip()[:180] or entry['name']
+    except sqlite3.Error:
+        pass
+    for entry in index.values():
+        entry['name']=entry['name'] or 'Chat '+entry['id'][:8]
+    return index
+
+
 def work_plan(service, body, now=None):
     """One local date, separate checklist state and read-only native schedules."""
     now = now or datetime.now().astimezone()
     day = now.date().isoformat()
     tasks = [t for t in json.loads(service.source.read_text())['tasks'] if t.get('accessible', True)]
-    ids = {t['id'] for t in tasks}
-    available = {t['id']:t for t in tasks if t['status'] not in ('done','unknown','cancelled')}
     try:
         rows, error = native(service.database, tasks), ''
     except sqlite3.Error:
@@ -77,22 +107,25 @@ def work_plan(service, body, now=None):
     with service.lock, closing(sqlite3.connect(service.path)) as db:
         db.execute('CREATE TABLE IF NOT EXISTS checklist(day TEXT, key TEXT, done INTEGER, PRIMARY KEY(day,key))')
         db.execute('BEGIN IMMEDIATE')
-        db.execute('CREATE TABLE IF NOT EXISTS plan_links(schedule TEXT PRIMARY KEY, task TEXT)')
-        bindings = dict(db.execute('SELECT schedule,task FROM plan_links'))
-        for r in rows:
-            target = bindings.get(r['id'])
-            r['direct'] = target if target in ids else None
-        op = body.get('op')
-        if op == 'link':
-            key, target = body['schedule'], body['task']
-            if not any(r['id']==key for r in rows) or target and target not in ids:
-                raise ValueError('Schedule or task no longer available')
-            if target:
-                db.execute('INSERT OR REPLACE INTO plan_links VALUES(?,?)',(key,target))
+        db.execute('CREATE TABLE IF NOT EXISTS schedule_chats(schedule TEXT PRIMARY KEY, chat TEXT)')
+        bindings=dict(db.execute('SELECT schedule,chat FROM schedule_chats'))
+        op=body.get('op')
+        selected=thread(body.get('chat')) if op=='link_chat' else None
+        index=chat_index(tasks,rows,service.database,selected)
+        if op=='link_chat':
+            key=body['schedule']
+            row=next((r for r in rows if r['id']==key),None)
+            if not row or row['chat']:
+                raise ValueError('Cannot replace a native chat binding')
+            if body.get('chat')=='':
+                db.execute('DELETE FROM schedule_chats WHERE schedule=?',(key,))
+                bindings.pop(key,None)
+            elif selected and selected in index:
+                db.execute('INSERT OR REPLACE INTO schedule_chats VALUES(?,?)',(key,selected))
+                bindings[key]=selected
             else:
-                db.execute('DELETE FROM plan_links WHERE schedule=?',(key,))
+                raise ValueError('Choose a known chat or enter a valid local chat ID')
             db.commit()
-            next(r for r in rows if r['id']==key)['direct']=target or None
         elif op != 'view':
             if body.get('day') != day:
                 raise ValueError('A new day has started. Refresh Schedule.')
@@ -103,6 +136,13 @@ def work_plan(service, body, now=None):
             db.execute("DELETE FROM checklist WHERE day < date(?, '-31 days')",(day,))
             db.commit()
         checks = dict(db.execute('SELECT key,done FROM checklist WHERE day=? ORDER BY rowid',(day,)))
+    for r in rows:
+        manual=None if r['chat'] else bindings.get(r['id'])
+        r['manual']=bool(manual)
+        if manual and manual not in index:
+            index.update(chat_index([],[],service.database,manual))
+        r['chat']=r['chat'] or (manual if manual in index else None)
+        r['via']=index.get(r['chat'],{}).get('tasks',[])
     current = now.timestamp()*1000
 
     def order(stamp, name, key):
@@ -118,6 +158,7 @@ def work_plan(service, body, now=None):
     by_id = {r['id']:r for r in rows}
     for item in result:
         r = by_id[item['schedule']]
-        item['tasks'] = sorted((set(r['via'])|{r['direct']}) & available.keys())
+        item['chat']=item['chat'] or r['chat']
+        item['tasks']=index.get(item['chat'],{}).get('tasks',[])
         item['done'] = bool(checks.get(item['key']))
-    return dict(day=day,items=result,rows=rows,error=error)
+    return dict(day=day,items=result,rows=rows,error=error,chats=index)

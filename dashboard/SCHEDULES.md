@@ -27,10 +27,19 @@ when nothing is scheduled. Checking an item affects only that occurrence.
 A Heartbeat returns to its original chat. A Cron starts a separate chat for
 each run. Expand **Recent runs** to open an available run.
 
-**Link a task** adds a local association. Select **No direct link** and save
-to remove it. Existing connections through registered chat IDs remain intact.
-Links do not grant execution rights. Local associations and checks are stored
-in `.schedules.sqlite` beside the task file. No changes are written to Codex.
+**Linked Chat** opens the conversation. **Linked Task** appears only when
+the exact chat ID belongs to a registered task. Open the task from that row
+or check its status, agent, dates and next step when available.
+
+When no chat is linked, choose **Link a Chat** and select a known conversation
+or paste a local Codex chat link. **Unlink** removes only that local reference.
+The dashboard reads chat names from local Codex state when available.
+The association does not redirect runs, change permissions or edit Codex.
+Local links and checks are stored in `.schedules.sqlite` beside the task file.
+
+Upgrading from the original Schedule release keeps legacy direct task links
+in the database but no longer displays them. Link the relevant chat if needed.
+The dashboard never guesses which chat to use from the task title.
 
 ## Limitations
 
