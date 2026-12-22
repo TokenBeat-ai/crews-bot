@@ -13,7 +13,7 @@
 
 <p align="center"><strong>Run your AI crew, build a 100x team.</strong> Manage business tasks across multiple AI agents.</p>
 
-<p align="center"><a href="#get-started">Get started</a> · <a href="#one-task-multiple-chats">See the workflow</a> · <a href="#documentation">Docs</a></p>
+<p align="center"><a href="#get-started">Get started</a> · <a href="#one-task-multiple-chats">See the workflow</a> · <a href="#see-what-runs-today">Schedule</a> · <a href="#documentation">Docs</a></p>
 
 ![Crews Bot local task dashboard](docs/images/dashboard-overview.jpg)
 
@@ -56,6 +56,22 @@ Manage work across **Codex, Claude Code and Grok Bot** in one task dashboard. Ke
 ![One Task with planning, implementation and review Chats](docs/images/task-chat-management.jpg)
 
 The task shown links planning, implementation and review Chats, with a primary Chat as the return point.
+
+## See what runs today
+
+Open **Schedule → Today** to see what's coming up, open the chat behind a run, and check off what you've reviewed. A checkmark applies only to that occurrence. Switch to **All Schedules** to see the next run across your Codex automations, including paused schedules at the end.
+
+For example, a marketing team might see these entries in **All Schedules**.
+
+| Schedule | Type | Next run | Where to review |
+| --- | --- | --- | --- |
+| Campaign check-in | Heartbeat | Today, 09:00 | Original chat |
+| Weekly sales report | Cron | Friday, 15:00 | Each run's own chat |
+| Launch checklist | Heartbeat | Paused | Original chat |
+
+Link a schedule to a task to find it again from the task card. **Refresh dashboard** updates both views. Crews Bot reads schedules locally. Create, edit or pause them in Codex.
+
+[Enable Schedule on your local dashboard](dashboard/SCHEDULES.md)
 
 ## Understand token usage
 

@@ -31,3 +31,6 @@ claude-usage.lock
 coordinator-entry.json
 .coordinator-entry.lock
 /work/
+.schedules.sqlite*
+
+.schedule-enabled

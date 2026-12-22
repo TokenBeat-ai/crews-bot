@@ -19,4 +19,8 @@ if __name__ == '__main__':
     allowlist = workspace / 'usage-allowlist.json'
     if allowlist.is_file():
         command.extend(['--usage-allowlist', str(allowlist)])
+    # Private workspace opt-in. Never read a database path supplied by the browser.
+    if (workspace / '.schedule-enabled').is_file():
+        codex_home = Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex')
+        command.extend(['--schedules-db', str(codex_home / 'sqlite' / 'codex.db')])
     os.execv(sys.executable, command)

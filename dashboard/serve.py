@@ -23,7 +23,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('X-Dashboard-Token') != self.server.token:
             payload=json.dumps({'error':'Page session expired; reconnect before trying again','code':'stale_action_token','action_applied':False}).encode()
             self.send_response(403);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
-        if self.path not in {'/refresh', '/task-action', '/reply', '/review', '/chat-link', '/workspace-status', '/workspace-submit', '/workspace-sessions', '/workspace-control', '/workspace-stream','/master-state','/master-message','/master-confirm'} or not self.server.tasks_path or not self.server.workflows_path:
+        if getattr(self.server,'plan_preview',False) and self.path not in {'/schedules','/refresh'}:
+            self.send_error(403,'Read-only Dashboard preview')
+            return
+        if self.path not in {'/schedules','/refresh', '/task-action', '/reply', '/review', '/chat-link', '/workspace-status', '/workspace-submit', '/workspace-sessions', '/workspace-control', '/workspace-stream','/master-state','/master-message','/master-confirm'} or not self.server.tasks_path or not self.server.workflows_path:
             self.send_error(400, 'Explicit tasks and workflows configuration required'); return
         lock = self.server.tasks_path.with_suffix('.dashboard.lock')
         acquired = False
@@ -33,6 +36,26 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get('Content-Length','0'))
             if length < 0 or length > (3*1024*1024 if self.path=='/review' else 32768 if self.path in {'/workspace-submit','/reply','/master-message'} else 10000): raise ValueError('Request too large')
             body = json.loads(self.rfile.read(length) or '{}')
+            if self.path == '/refresh' and getattr(self.server,'plan_preview',False):
+                # Only regenerate the isolated snapshot. Never trigger native sync or dispatch.
+                render(self.server.tasks_path, self.server.workflows_path, self.server.dashboard_path)
+                self.send_response(200)
+                self.send_header('Content-Type','application/json')
+                self.end_headers()
+                self.wfile.write(b'{"ok":true}')
+                return
+            if self.path == '/schedules':
+                service = getattr(self.server, 'schedules', None)
+                if not service or body.get('op') == 'tick':
+                    raise ValueError('Schedule service unavailable')
+                from schedules import work_plan
+                result = work_plan(service,body)
+                self.send_response(200)
+                self.send_header('Content-Type','application/json')
+                self.send_header('Cache-Control','no-store')
+                self.end_headers()
+                self.wfile.write(json.dumps(result).encode())
+                return
             if self.path in {'/master-state','/master-message','/master-confirm'}:
                 if not getattr(self.server,'independent_workspace',False):raise ValueError('Coordinator is not enabled')
                 from master_chat import view,submit as master_submit,confirm
@@ -248,6 +271,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         content = path.read_bytes()
         if route != '/design':
+            if getattr(self.server, 'schedules', None) and route != '/conversation':
+                if getattr(self.server,'plan_preview',False):
+                    content += b'<script>window.schedulePreview=true</script>'
+                content += b'<script>' + (D/'schedules.js').read_bytes() + b'</script>'
             content = content.replace(b'__ACTION_TOKEN__', self.server.token.encode())
             if route=='/conversation':
                 if not getattr(self.server,'independent_workspace',False):
@@ -271,6 +298,8 @@ if __name__ == '__main__':
     parser.add_argument('--workspace-runtime',choices=['codex','mock'],default='codex',help='Explicit isolated local protocol mock or real Codex; never selected by browser input')
     parser.add_argument('--independent-workspace',action='store_true',help='Enable explicit subscription-only managed task entry')
     parser.add_argument('--no-auto-sync',action='store_true',help='Disable background native observation and queued dispatch for rollback')
+    parser.add_argument('--plan-preview',action='store_true',help='Isolate Schedule data and block task mutations')
+    parser.add_argument('--schedules-db', type=Path, help='Enable local Schedules with a read-only Codex SQLite source')
     parser.add_argument('--port', type=int, default=18761)
     parser.add_argument('--dashboard', type=Path, default=D / 'dashboard.html')
     parser.add_argument('--tasks', type=Path)
@@ -278,7 +307,10 @@ if __name__ == '__main__':
     parser.add_argument('--usage-allowlist',type=Path,help='Explicit approved Chat configuration for collection on Refresh dashboard')
     args = parser.parse_args()
     settings=args.tasks.resolve().parent/'.desktop-service.json' if args.tasks else None
-    if not args.independent_workspace and settings and settings.exists():
+    if args.plan_preview:
+        args.no_auto_sync=True
+        args.independent_workspace=False
+    if not args.plan_preview and not args.independent_workspace and settings and settings.exists():
         saved=json.loads(settings.read_text())
         if saved.get('schema')!=1 or saved.get('runtime') not in {'codex','mock'}:raise ValueError('Unsupported desktop service configuration')
         if saved.get('chat') is True:
@@ -305,6 +337,15 @@ if __name__ == '__main__':
             if args.workspace_runtime=='codex' and 'mock' in routes:raise ValueError('Mock records cannot be used in the real runtime workspace')
         if not marker.exists():
             with marker.open('x') as f:json.dump(mode,f)
+    server.plan_preview=args.plan_preview
+    server.schedules = None
+    if args.schedules_db:
+        if not server.tasks_path or not server.workflows_path:
+            parser.error('Schedules requires tasks and workflows')
+        from schedules import Scheduler
+        server.schedules = Scheduler(server.tasks_path, args.schedules_db)
+        if args.plan_preview:
+            server.schedules.path = server.dashboard_path.with_suffix('.schedules.sqlite')
     server.worker=None
     if server.tasks_path and server.workflows_path and not args.no_auto_sync:
         from sync_worker import Worker
