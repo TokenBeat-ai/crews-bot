@@ -10,7 +10,11 @@
     "package": "electron-packager . \"Crews Bot Candidate\" --platform=darwin --out=out --overwrite --extra-resource=../dashboard --ignore=\"^/out($|/)\""
   },
   "devDependencies": {
+    "@electron/packager": "20.3.1",
     "electron": "45.6.1",
-    "@electron/packager": "^19.0.0"
+    "plist": "file:./tooling/plist"
+  },
+  "overrides": {
+    "plist": "$plist"
   }
 }

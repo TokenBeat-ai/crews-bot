@@ -1,0 +1,10 @@
+{
+  "name": "plist",
+  "private": true,
+  "version": "5.2.2",
+  "type": "module",
+  "exports": "./index.js",
+  "dependencies": {
+    "plist-modern": "npm:plist@5.2.2"
+  }
+}
