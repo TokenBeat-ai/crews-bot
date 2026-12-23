@@ -34,3 +34,6 @@ coordinator-entry.json
 .schedules.sqlite*
 
 .schedule-enabled
+# Local personal schedule and undo history
+*.myday.sqlite*
+skills/my-day/installation.json
