@@ -1,0 +1,393 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Day · Crews Bot</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f7f6;color:#23332f;font:14px/1.5 system-ui,sans-serif}main{margin:auto;max-width:1320px;padding:24px 4%}header,nav,.row,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.row{justify-content:space-between}header{padding-bottom:18px;border-bottom:1px solid #dce3df}h1{font-size:28px;margin:22px 0 16px}h2{font-size:19px;margin:12px 0}small,footer{color:#61736d;font-size:13px}button,input,select{font:inherit;padding:8px 12px;border:1px solid #dce4df;background:white;color:inherit;border-radius:8px}button{cursor:pointer}button:hover{border-color:#19816b;background:#e5f3ec}button:disabled{opacity:.45;cursor:default}.on,.on:hover{background:#175f50;color:white}nav{gap:4px}nav button{background:transparent;border-color:transparent}.sheet,dialog{background:white;border:1px solid #dfe6e2;border-radius:14px;overflow:auto;margin-top:16px}.entry{display:grid;grid-template-columns:34px 2fr 1fr auto;align-items:center;gap:14px;padding:19px;border-bottom:1px solid #edf0ee}.entry:last-child{border:0}.entry b{font-size:16px}.entry input{width:18px;height:18px;accent-color:#175f50}.entry small{display:block;margin-top:4px}.done{text-decoration:line-through;color:#73807b}.week{display:grid;min-width:820px}.day{min-width:300px}.head{text-align:center;padding:9px 0;border-bottom:1px solid #dee5e1;background:white;position:sticky;top:0;z-index:3}.today{background:#ecf6ef;color:#11644c}.col,.ticks{position:relative;height:1440px;background:repeating-linear-gradient(white 0 29px,#f3f5f4 29px 30px,white 30px 59px,#e4eae6 59px 60px);border-left:1px solid #e3e9e5}.col{cursor:crosshair}.ticks span{position:absolute;left:10px;color:#697b74;font-size:12px}.block{position:absolute;left:3px;width:calc(100% - 6px);padding:2px 6px;overflow:hidden;text-align:left;line-height:1.25;font-size:12px;border:none;border-left:3px solid #29816c;border-radius:5px;background:#dff2e9;color:#174e42}.fixed{border-color:#8466bb;background:#eee9fa;color:#513b84}.agent{background:#edf1f6;color:#475c79;padding:4px 8px;border-radius:6px}#scroll{max-height:68vh}footer{margin:14px 0}dialog{padding:24px;width:min(440px,94vw);margin:auto}dialog::backdrop{background:#152b2755}label{display:block;margin:12px 0}input,select{max-width:100%}label>*{display:block;width:100%;margin-top:4px}#warn{color:#9d4517}#notice{color:#126450}summary{cursor:pointer}details{margin-top:6px;color:#63756f}@media(max-width:740px){.entry{grid-template-columns:22px 1fr}.entry>div:nth-child(n+3){grid-column:2}main{padding:14px}}
+
+body:has(.todoList) main{max-width:1000px}
+.todoList{background:white;border-radius:14px;border:1px solid #dfe6e2;overflow:hidden}
+.todoRow{display:grid;grid-template-columns:23px minmax(0,1fr) auto 28px;align-items:center;gap:12px;padding:17px 21px;border-bottom:1px solid #e9eeeb}
+.todoRow:last-child{border:0}.todoRow:hover{background:#fafcfb}
+.todoRow input{width:18px;height:18px;margin:0;accent-color:#196654}
+.todoRow button{background:transparent;border:0;text-align:left;padding:0}
+.todoRow .subject{font-size:16px;font-weight:550;display:flex;align-items:baseline;gap:10px;overflow-wrap:anywhere}
+.subject span{font-size:14px;color:#708078;font-weight:400;font-variant-numeric:tabular-nums}
+.timing{display:flex;flex-direction:column;gap:2px;font-size:13px;color:#65766e;font-variant-numeric:tabular-nums}
+.timing{align-items:stretch;text-align:right}
+.todoRow .timing button{text-align:inherit;white-space:nowrap}
+@media(max-width:760px){.timing{text-align:left}}
+.timing button{color:#176451;font-weight:550;font-size:14px}
+.todoRow button:hover{text-decoration:underline}.todoRow .more{text-align:center;font-size:18px;color:#586a62;min-height:32px}
+.todoRow .more:hover{background:#e8f0eb;text-decoration:none}
+.extra{grid-column:2/-1;color:#54675d;font-size:13px;padding:4px 0}.extra p{margin:6px 0 12px}.extra button{color:#176451;padding:5px 0;margin-right:15px}
+.listHeading{display:flex;gap:9px;align-items:center;margin:12px 0;font-weight:600}.listHeading small{font-weight:400}
+.finished{margin-top:20px}.finished summary{margin-bottom:10px}.todoRow .done{color:#83908a}
+@media(max-width:580px){.todoRow{grid-template-columns:18px 1fr 26px;gap:5px 10px;padding:14px}.timing{grid-column:2;align-items:flex-start}.more{grid-column:3;grid-row:1}.todoRow .subject{font-size:15px}.extra{grid-column:2/-1}}
+
+:root{--ink:#202020;--muted:#595959;--line:#dededb;--accent:#963b16;--control:#80807c}
+body{background:#f6f6f4;color:var(--ink);font:14px/21px Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main,body:has(.todoList) main{max-width:1328px;padding:32px 24px 48px}
+header{border:none;padding-bottom:24px}header b{display:flex;align-items:center;gap:10px;font-size:32px;line-height:40px;font-weight:750;letter-spacing:-.8px}header img{width:40px;height:40px;margin:0 -2.34px}
+h1{font-size:22px;margin:0 0 8px;line-height:30px}
+nav{gap:8px}nav button,dialog button,footer button,input:not([type=checkbox]),select{min-height:44px;padding:10px 12px;border-radius:6px;background:white;border:1px solid var(--control);color:var(--ink)}
+nav button.on,dialog button.on{border-color:var(--accent);background:#fff4ed;color:var(--accent)}
+nav button:enabled:hover,dialog button:enabled:hover,footer button:hover{background:#f3793e;color:var(--ink);border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#tabs{gap:24px;margin:0 0 16px;border-bottom:1px solid var(--line)}
+#tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;padding:12px 0;min-height:44px;color:var(--muted)}
+#tabs button.on,#tabs button:hover{color:var(--accent);border-bottom-color:var(--accent)}
+.sheet,.todoList,dialog{border-radius:8px;border-color:var(--line)}
+.todoRow{border-color:var(--line);grid-template-columns:23px minmax(0,1fr) 110px 185px 28px}
+.todoRow input{accent-color:var(--accent)}.todoRow:hover,.head:hover,.todoRow .more:hover{background:#f5f5f2}
+.timing button,.extra button,.today,#notice{color:var(--accent)}.today{background:#fff1e7}
+small,.subject span,.timing,footer,.extra,.listHeading small{color:var(--muted)}
+.linkState{font-size:12px;color:#66665f;white-space:nowrap}.linked{color:#963b16;font-weight:600}
+.block{line-height:14px;padding:1px 5px;font-size:12px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start}
+.block b,.block span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;flex:none}.block span{font-size:11px}.block:hover{filter:brightness(.96)}.fixed:hover{background:#eee9fa}
+@media(max-width:760px){main,body:has(.todoList) main{padding:24px 16px}.todoRow{grid-template-columns:18px 1fr 26px;gap:4px 10px}.linkState,.timing{grid-column:2;align-items:flex-start}.more{grid-column:3;grid-row:1}.extra{grid-column:2/-1}header b{font-size:24px}header img{width:32px;height:32px}}
+main,body:has(.todoList) main{padding:0 2px 40px;max-width:none}
+.todoRow{grid-template-columns:22px minmax(0,1fr) 180px 140px 28px}
+.todoRow .linkState{text-align:left;overflow-wrap:anywhere;white-space:normal}.linkState small{display:block}
+#scroll{max-height:calc(100vh - 225px);min-height:310px}
+@media(max-width:760px){.todoRow{grid-template-columns:18px 1fr 26px}}
+#capture{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+#capture textarea{flex:1 1 300px;font:inherit;border:1px solid var(--control);border-radius:6px;padding:10px 12px;min-height:46px;resize:vertical}
+#capture button{min-height:44px;border-radius:6px;border-color:var(--control)}
+#capture button:hover{background:#f3793e;color:#202020}
+#feedback{white-space:pre-line;color:var(--accent);margin-bottom:12px}
+#speechHint{display:block;margin-bottom:12px}#capture textarea:focus{outline:2px solid var(--accent)}
+.block.point{border-bottom:1px dashed currentColor;box-shadow:0 1px 3px #0001}
+.signals{position:sticky;top:42px;z-index:2;padding:3px;min-width:0;background:#faf9f6;border-bottom:1px solid var(--line)}
+.signals button{display:block;text-align:left;width:100%;padding:3px 5px;margin:2px 0;font-size:11px;line-height:16px;background:#ebeff7;color:#384f71;border:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.signals button.deadline{background:#fff1df;color:#883d19}
+.todoRow .scheduleNote{display:block;font-size:12px;color:#455678;overflow-wrap:anywhere}
+.todoRow .subject{min-width:0}
+#days{display:flex;gap:9px;flex-wrap:wrap}#days[hidden]{display:none}#days input{accent-color:#963b16}
+#edit{max-height:92vh;overflow:auto;margin:auto}#edit [hidden]{display:none!important}
+.todoList:has(.listColumns){overflow:visible}
+.todoRow.listColumns{position:relative;background:#f7f7f5;border-radius:8px 8px 0 0;padding-block:9px}
+.listColumns button{justify-self:start;color:var(--muted);font:inherit;font-size:14px;font-weight:600;cursor:pointer;min-height:24px}
+.listColumns button:first-child{grid-column:2}
+.listColumns button:nth-of-type(3){justify-self:end}
+.listColumns button:hover,.listColumns button:focus-visible{color:var(--accent);text-decoration:none}
+.listColumns [role=tooltip]{position:absolute;top:calc(100% - 9px);left:55px;z-index:20;width:240px;max-width:75vw;padding:8px 12px;background:var(--surface,white);color:var(--ink);border:1px solid var(--line);border-radius:6px;box-shadow:0 4px 12px #00000012;font-size:12px;line-height:18px;font-weight:400;white-space:normal;visibility:hidden;opacity:0;transition:opacity .12s;cursor:default}
+.listColumns button:nth-of-type(2)+span{left:auto;right:136px}
+.listColumns button:nth-of-type(n+3)+span{left:auto;right:10px}
+.listColumns:not(:has(button:hover)) button:focus-visible+span,.listColumns button:hover+span,.listColumns [role=tooltip]:hover{visibility:visible;opacity:1}
+.listColumns.dismissed [role=tooltip]{display:none}
+@media(max-width:760px){.todoRow.listColumns{display:flex;flex-wrap:wrap;gap:4px 14px;padding-inline:10px}.listColumns button+span[role=tooltip]{left:3%;right:auto}}
+</style>
+<main><div class="row"><h1>My Day</h1><nav><small>Saved locally · HKT</small><button id="undo" onclick="restore()">Undo</button></nav></div><nav id="tabs"></nav><form id="capture"><textarea id="input" rows="1" maxlength="2000" aria-label="Describe your day" placeholder="Type or dictate a plan, a deadline or a change…" required></textarea><button id="speak" type="button">Dictate</button><button type="submit">Add to My Day</button></form>
+<small id="speechHint">Use system dictation or type in Chinese or English. Enter to add · Shift + Enter for a new line.</small>
+<div role="status" id="feedback"></div><div id="view"></div><footer id="notice" role="status"></footer></main>
+<dialog id="edit"><form id="form"><h2 id="title"></h2><label id="pick">Item<select id="choice" onchange="pickItem()"></select></label><p id="relation"></p><label id="event">Event name<input id="name" maxlength="70"></label><label id="scopeRow" hidden>Apply changes to<select id="scope" onchange="setScope()"><option value="one">This occurrence</option><option value="all">Entire series</option></select></label>
+<div id="recurrence"><label>Repeat<select id="repeat" onchange="repeatControls()"><option value="none">Does not repeat</option><option value="daily">Daily</option><option value="weekdays">Every weekday</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="custom">Custom weekdays</option></select></label><div id="days" hidden></div></div>
+<label>Date<input id="date" type="date" required></label><div class="row"><label>Start<input type="time" id="start" required></label><label>End (optional)<input type="time" id="end"></label></div><p id="warn" role="alert"></p><div class="row"><button type="button" onclick="el('edit').close()">Cancel</button><button type="button" id="remove" onclick="removeBlock()">Remove time</button><button class="on">Save</button></div></form></dialog>
+<script>
+const el=id=>document.getElementById(id),pad=n=>String(n).padStart(2,'0'),clock=m=>pad(Math.floor(m/60))+':'+pad(m%60),mins=s=>Number(s.slice(0,2))*60+Number(s.slice(3)),iso=d=>d.toISOString().slice(0,10),add=(d,n)=>iso(new Date(Date.parse(d)+86400000*n)),fmt=d=>new Date(d).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'}),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+let today=iso(new Date(Date.now()+28800000)),day=today,week=true,tab=0,agent=true,rev=-1,canUndo=false,busy=false,editing=-1
+let todos=[],blocks=[],runs=[],runError=false
+function syncRows(){
+ const source=parent.myDaySource()
+ const byId=new Map(source.map(t=>[t.id,t]))
+ todos=todos.filter(t=>!t.source||byId.has(t.source))
+ for(const t of todos){
+   if(!t.source)continue
+   const row=byId.get(t.source)
+   Object.assign(t,{name:row.title,note:row.note,status:row.status})
+   byId.delete(t.source)
+ }
+ for(const row of byId.values()){
+   const id='TD-'+encodeURIComponent(row.id).replaceAll(String.fromCharCode(39),'%27')
+   todos.push({id,source:row.id,task:row.id,name:row.title,note:row.note,status:row.status})
+ }
+ blocks=blocks.filter(b=>!b.id||todo(b.id))
+}
+let series=[]
+const weekday=d=>(new Date(d).getUTCDay()+6)%7
+const shortDays=['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
+function happens(r,d){
+ return d>=r.date&&!r.skip.includes(d)&&(r.repeat==='monthly'?d.slice(-2)===r.date.slice(-2):r.days.includes(weekday(d)))
+}
+function repeatLabel(r){
+ return {daily:'Daily',weekdays:'Every weekday',weekly:'Every '+shortDays[weekday(r.date)],monthly:'Monthly · '+Number(r.date.slice(-2)),custom:r.days.map(i=>shortDays[i]).join(', ')}[r.repeat]
+}
+function projectSeries(){
+ blocks=blocks.filter(b=>!b.series)
+ const first=add(day,-weekday(day))
+ for(const r of series){
+  const dates=new Set(r.done)
+  for(let i=0;i<7;i++)dates.add(add(first,i))
+  // Find the next open occurrence regardless of the calendar page being viewed.
+  let next=r.date>today?r.date:today
+  while(!happens(r,next)||r.done.includes(next))next=add(next,1)
+  dates.add(next)
+  for(const d of dates)if(happens(r,d)){
+   blocks.push({id:'',series:r.uid,date:d,name:r.name,a:r.a,b:r.b,done:r.done.includes(d),note:repeatLabel(r)})
+  }
+ }
+}
+function repeatControls(){
+ const b=blocks[editing],single=b?.series&&el('scope').value==='one'
+ el('recurrence').hidden=!!el('choice').value||!!single
+ el('days').hidden=el('repeat').value!=='custom'
+ el('remove').textContent=b?.series?(single?'Delete occurrence':'Delete series'):b?.id?'Remove time':'Delete event'
+}
+function setScope(){
+ const b=blocks[editing],r=series.find(x=>x.uid===b?.series)
+ if(r)el('date').value=el('scope').value==='all'?r.date:b.date
+ repeatControls()
+}
+function changeSeries(b){
+ const old=blocks[editing],rule=series.find(x=>x.uid===old?.series)
+ if(rule&&el('scope').value==='one'){
+  rule.skip.push(old.date)
+  rule.done=rule.done.filter(d=>d!==old.date)
+  blocks.push({...b,note:'Rescheduled occurrence'})
+  return
+ }
+ const repeat=b.id?'none':el('repeat').value
+ if(rule)series=series.filter(r=>r!==rule)
+ if(old&&!rule)blocks.splice(editing,1)
+ if(repeat==='none'){blocks.push(b);return}
+ const days={daily:[0,1,2,3,4,5,6],weekdays:[0,1,2,3,4],weekly:[weekday(b.date)],monthly:[],custom:[...el('days').querySelectorAll('input:checked')].map(x=>Number(x.value))}[repeat]
+ series.push({uid:rule?.uid||crypto.randomUUID().replaceAll('-',''),repeat,days,date:b.date,name:b.name,a:b.a,b:b.b,skip:rule?.skip||[],done:rule?.done||[]})
+}
+function adopt(result){
+ rev=result.rev;canUndo=result.undo
+ todos=result.state.todos;blocks=result.state.blocks;series=result.state.series||[]
+ syncRows()
+}
+function snapshot(){
+ // Derived Task details stay in Tasks. Only local overrides need persistence.
+ return {todos:todos.map(({status,...t})=>t.source?{...t,name:t.source,note:''}:t),blocks:blocks.filter(b=>!b.series),series}
+}
+async function request(op,body={}){
+ if(busy)return false
+ busy=true
+ const oldRev=rev
+ el('view').inert=true
+ el('capture').inert=true
+ try{
+   const result=await parent.myDayRequest({op,rev,...body})
+   adopt(result)
+   let message=op==='undo'?'Change undone.':op==='view'?'':'Saved locally.'
+   if(op==='capture'){
+     const added=blocks.filter(b=>!previousBlocks.some(x=>JSON.stringify(x)===JSON.stringify(b)))
+     message=rev===oldRev?'No new changes.':'Saved to My Day.'
+     if(rev!==oldRev&&series.length>beforeCount)message+=' Repeat · '+series.slice(beforeCount).map(r=>r.name+' · '+repeatLabel(r)).join(', ')
+     if(added.length)message+=' Calendar · '+added.map(b=>fmt(b.date)+' '+when(b)+' '+label(b)).join(', ')
+     if(result.errors.length)message+='\n'+result.errors.join('\n')
+     else el('input').value=''
+   }
+   el('feedback').textContent=message
+   draw()
+   return true
+ }catch(e){
+   el('feedback').textContent='Not saved. '+e.message
+   try{adopt(await parent.myDayRequest({op:'view'}));draw()}catch{}
+   return false
+ }finally{busy=false;el('view').inert=false;el('capture').inert=false}
+}
+let previousBlocks=[],beforeCount=0
+async function refreshDay(){
+ if(busy||el('edit').open)return
+ await request('view')
+ try{runs=await parent.myDayRuns();runError=false}catch{runError=true;runs=[]}
+ if(!el('edit').open)draw()
+}
+const todo=id=>todos.find(t=>t.id===id),when=b=>clock(b.a)+(b.b==null?'':'–'+clock(b.b)),label=b=>b.id?todo(b.id).name:b.name
+function save(){return request('save',{state:snapshot()})}
+function restore(){if(canUndo)request('undo')}
+el('capture').onsubmit=e=>{
+ e.preventDefault()
+ const text=el('input').value.trim()
+ if(!text||busy)return
+ beforeCount=series.length;previousBlocks=structuredClone(blocks)
+ request(/^(\u64a4\u9500|\u64a4\u56de|undo)$/i.test(text)?'undo':'capture',{text})
+}
+el('input').onkeydown=e=>{
+ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();el('capture').requestSubmit()}
+}
+let recognizer
+el('speak').onclick=async()=>{
+ if(recognizer){recognizer.stop();return}
+ el('input').focus()
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
+ const fallback=()=>{el('feedback').textContent='Use your keyboard’s dictation in the input above. On Mac, press the Dictation key. Then select Add to My Day.'}
+ try{
+   if(!Speech?.available||!('processLocally' in Speech.prototype)||
+     await Speech.available({langs:['zh-CN'],processLocally:true})!=='available')return fallback()
+   const rec=new Speech()
+   rec.lang='zh-CN';rec.processLocally=true
+   rec.onresult=e=>{el('input').value+=e.results[0][0].transcript}
+   rec.onerror=fallback
+   rec.onend=()=>{recognizer=null;el('speak').textContent='Dictate'}
+   rec.start();recognizer=rec;el('speak').textContent='Stop'
+ }catch{fallback()}
+}
+window.addEventListener('focus',()=>{if(!busy&&rev>=0&&!el('edit').open)checkVersion()})
+async function checkVersion(){
+ const current=iso(new Date(Date.now()+28800000))
+ if(current!==today){
+   if(day===today)day=current
+   today=current
+   await refreshDay()
+   return
+ }
+ try{
+   const value=await parent.myDayRequest({op:'view'})
+   if(!busy&&!el('edit').open&&value.rev>rev){adopt(value);draw();el('feedback').textContent='Updated from My Day.'}
+ }catch{}
+}
+setInterval(()=>{if(!document.hidden&&!busy&&!el('edit').open)checkVersion()},10000)
+function update(i,action){if(busy)return;let t=todos[i];if(action==='top')todos.unshift(...todos.splice(i,1));else if(action==='done')t.done=!t.done;else t.task=t.task?null:t.source;save()}
+function removeTodo(i){const [t]=todos.splice(i,1);blocks=blocks.filter(b=>b.id!==t.id);save()}
+function showDay(d,a=540){tab=1;week=false;day=d;draw();el("scroll").scrollTop=Math.max(0,a-120)}
+const taskText=id=>todo(id)?.task?'Task '+todo(id).task:'No task'
+let expandedId=''
+function toggleRow(id){expandedId=expandedId===id?'':id;renderList()}
+// Read calendar events and agent occurrences directly. Never copy them into Task storage.
+function agenda(){
+ const groups=new Map(), linked=new Map(), standalone=[], markers=[]
+ blocks.forEach((b,i)=>{
+   if(b.id)return
+   const group=b.series||(/\u6bcf\u5468|\u6bcf\u5929|\u6bcf\u6708|\u6bcf\u4e2a\u5de5\u4f5c\u65e5|weekly|daily/i.test(b.note||'')?JSON.stringify([b.name,b.note]):i)
+   if(!groups.has(group))groups.set(group,[])
+   groups.get(group).push({b,i})
+ })
+ const events=[]
+ for(const group of groups.values()){
+   group.sort((x,y)=>x.b.date.localeCompare(y.b.date)||x.b.a-y.b.a)
+   const next=group.find(x=>!x.b.done&&((!x.b.series&&group.length===1)||x.b.date>=today))
+   if(next)events.push({...next,count:group.length})
+   for(const x of group)if(x.b.done)events.push({...x,count:1})
+ }
+ events.sort((x,y)=>x.b.date.localeCompare(y.b.date)||x.b.a-y.b.a)
+ for(const t of todos){
+   if(t.done)continue
+   if(t.dueDate)markers.push({date:t.dueDate,name:t.name,minute:t.due,kind:'Due',index:todos.indexOf(t)})
+   if(t.plannedDate&&t.plannedDate!==t.dueDate&&!blocks.some(b=>b.id===t.id&&b.date===t.plannedDate))
+     markers.push({date:t.plannedDate,name:t.name,kind:'To-do',index:todos.indexOf(t)})
+ }
+ for(const r of runs){
+   const stamp=new Date(r.at+28800000)
+   const entry={date:iso(stamp),minute:stamp.getUTCHours()*60+stamp.getUTCMinutes(),name:r.title,kind:'Schedule',run:r}
+   markers.push(entry)
+   if(r.done)continue
+   const existing=todos.filter(t=>t.task&&!t.done&&r.tasks?.includes(t.task))
+   if(existing.length){
+     for(const t of existing){
+       if(!linked.has(t.id))linked.set(t.id,[])
+       linked.get(t.id).push(entry)
+     }
+   }else standalone.push(entry)
+ }
+ return {events,linked,standalone,markers}
+}
+function completeEvent(i){
+ if(busy)return
+ const b=blocks[i],r=series.find(x=>x.uid===b.series)
+ if(r)r.done=b.done?r.done.filter(d=>d!==b.date):[...r.done,b.date]
+ else b.done=!b.done
+ save()
+}
+function openMarker(i){
+ tab=0;expandedId=todos[i].id;draw()
+ el('view').querySelector('.extra')?.scrollIntoView({block:'center'})
+}
+function listColumns(section){
+ const fields=[
+  ['To Do','To Do','Numbers show list order. Check a to-do to complete it in My Day. For repeats, only that occurrence is completed. Linked Tasks stay open.'],
+  ['Details','Details','Event shows a calendar entry and how often it repeats. No task means no linked Task. A Task ID shows its current status. In progress means underway. In review means awaiting review. Schedule marks an Agent run.'],
+  ['Date & time','Date & time','HKT. Repeats show the first unfinished occurrence from today onward, even after its start time. Calendar shows each occurrence. Due = deadline. Plan time = add a slot. Schedule = next run.'],
+  ['•••','More','Edit one occurrence or the whole series. For a to-do, open its available actions.']
+ ]
+ return `<div class="todoRow listColumns" onkeydown="if(event.key==='Escape')this.classList.add('dismissed')">`+fields.map(([label,name,help],i)=>{
+  const id=section+'-hint-'+i
+  return `<button type="button" aria-label="${name}" aria-describedby="${id}" onmouseenter="this.parentNode.classList.remove('dismissed')" onfocus="this.parentNode.classList.remove('dismissed')">${label}</button><span role="tooltip" id="${id}">${help}</span>`
+ }).join('')+'</div>'
+}
+function renderList(){
+const {events,linked,standalone}=agenda()
+const pending=events.filter(x=>!x.b.done),past=events.filter(x=>x.b.done)
+const dayText=d=>d===today?'Today':fmt(d)
+function eventRow({b,i,count},n){
+ return `<div class="todoRow"><input type="checkbox" aria-label="Complete ${esc(b.name)} ${b.date}" ${b.done?'checked':''} onchange="completeEvent(${i})">
+ <button class="subject" onclick="showDay('${b.date}',${b.a})"><span>${n+1}.</span>${esc(b.name)}</button>
+ <span class="linkState">Event${count>1||b.series?'<small>'+esc(b.note)+'</small>':''}</span>
+ <div class="timing"><button onclick="showDay('${b.date}',${b.a})">${dayText(b.date)}<br>${when(b)}</button></div>
+ <button class="more" aria-label="Edit occurrence" onclick="openEdit(${i})">···</button></div>`
+}
+function runRow(m,n){
+ return `<div class="todoRow"><span aria-hidden="true">↻</span><button class="subject" onclick="parent.location.hash='#schedule?focus=${encodeURIComponent(m.run.schedule).replaceAll("'",'%27')}'"><span>${n+1}.</span>${esc(m.name)}</button><span class="linkState">Schedule</span><div class="timing"><button onclick="showDay('${m.date}')">${dayText(m.date)}<br>${clock(m.minute)}</button></div></div>`
+}
+const open=todos.filter(t=>!t.done),closed=todos.filter(t=>t.done)
+function row(t,n){
+const i=todos.indexOf(t),bs=blocks.filter(b=>b.id===t.id).sort((a,b)=>a.date.localeCompare(b.date)||a.a-b.a),expanded=expandedId===t.id
+const dateLabel=d=>d===today?'Today':fmt(d)
+const timeLink=b=>`<button title="Open Calendar" onclick="showDay('${b.date}')">${dayText(b.date)}<br>${when(b)}</button>`
+const plan=`<button onclick="openEdit(-1,todos[${i}].plannedDate||todos[${i}].dueDate||today,${t.due===720?540:780},'${t.id}')">${bs.length?'Add time':'Plan time'}</button>`
+return `<div class="todoRow">
+<input type="checkbox" aria-label="Complete ${esc(t.name)}" ${t.done?'checked':''} onchange="update(${i},'done')">
+<button class="subject ${t.done?'done':''}" aria-expanded="${expanded}" onclick="toggleRow('${t.id}')"><span>${n+1}.</span>${esc(t.name)}${(linked.get(t.id)||[]).map(m=>'<small class="scheduleNote">Schedule · '+dayText(m.date)+' '+clock(m.minute)+'</small>').join('')}</button>
+${t.task?`<button class="linkState linked" onclick="parent.myDayTask(todos[${i}].source)">${esc(taskText(t.id))}<small>${esc(t.status)}</small></button>`:'<span class="linkState">No task</span>'}<div class="timing">${t.done?'Completed':(bs.length?bs.map(timeLink).join(''):'')+(t.plannedDate?'<span>'+dateLabel(t.plannedDate)+'</span>':'')+(t.dueDate?'<span>Due '+dateLabel(t.dueDate||today)+(t.due!=null?'<br>'+clock(t.due):'')+'</span>':bs.length?'':plan)}</div>
+<button class="more" aria-label="Options for ${esc(t.name)}" aria-expanded="${expanded}" onclick="toggleRow('${t.id}')">${expanded?'×':'···'}</button>
+${expanded?`<div class="extra"><b>${t.id}</b><p>“${esc(t.note)}”</p>
+${!t.done&&(bs.length||t.dueDate)?plan:''}
+${!t.done&&n?'<button onclick="update('+i+',&quot;top&quot;)">Move to top</button>':''}
+${!t.source?'<button onclick="removeTodo('+i+')">Delete to-do</button>':'<button onclick="update('+i+',&quot;link&quot;)">'+(t.task?'Unlink task':'Relink task')+'</button>'}</div>`:''}</div>`}
+el('view').innerHTML=`<div class="listHeading">To Do List <small>· ${open.length+pending.length+standalone.length} open</small></div>
+${open.length+pending.length+standalone.length?'<div class="todoList">'+listColumns("open")+pending.map(eventRow).join('')+standalone.map((m,i)=>runRow(m,i+pending.length)).join('')+open.map((t,i)=>row(t,i+pending.length+standalone.length)).join('')+'</div>':'<p>All caught up.</p>'}
+${closed.length+past.length?'<details class="finished"><summary>Completed · '+(closed.length+past.length)+'</summary><div class="todoList">'+listColumns("closed")+past.map(eventRow).join('')+closed.map((t,i)=>row(t,i+past.length)).join('')+'</div></details>':''}`
+}
+function draw(msg=''){
+projectSeries()
+el('notice').textContent=msg;el('undo').disabled=!canUndo
+el('tabs').innerHTML=['To Do List','Calendar'].map((t,i)=>'<button class="'+(tab===i?'on':'')+'" onclick="tab='+i+';draw()">'+t+'</button>').join('')
+if(!tab){renderList();return}
+let first=week?add(day,-((new Date(day).getUTCDay()+6)%7)):day,dates=Array.from({length:week?7:1},(_,i)=>add(first,i))
+let html='<div class="row"><nav><button onclick="day=today;draw()">Today</button><button aria-label="Previous" onclick="day=add(day,week?-7:-1);draw()">‹</button><button aria-label="Next" onclick="day=add(day,week?7:1);draw()">›</button><b>'+fmt(first)+(week?(first.slice(0,4)!==dates[6].slice(0,4)?', '+first.slice(0,4):'')+' – '+fmt(dates[6]):'')+', '+(week?dates[6]:first).slice(0,4)+'</b></nav><nav><button class="'+(!week?'on':'')+'" onclick="week=false;draw()">Day</button><button class="'+(week?'on':'')+'" onclick="week=true;draw()">Week</button><button class="on" onclick="openEdit(-1,day,780)">+ Add</button></nav></div><footer><span style="color:#513b84">■ Event · Meeting or appointment</span><span style="color:#174e42">■ To-do · Time reserved for work</span></footer><div class="sheet" id="scroll"><div class="'+(week?'week':'week day')+'" style="grid-template-columns:60px repeat('+dates.length+',1fr)"><div class="head">HKT</div>'
+for(let d of dates)html+='<button class="head '+(d===today?'today':'')+'" onclick="showDay(\''+d+'\')">'+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(d).getUTCDay()]+' '+d.slice(-2)+'</button>'
+const markers=agenda().markers.filter(m=>dates.includes(m.date)&&(agent||!m.run))
+if(markers.length){
+ html+='<div class="signals">Notes</div>'
+ for(const d of dates)html+='<div class="signals">'+markers.filter(m=>m.date===d).map(m=>{
+  const title=esc(m.kind+' · '+(m.minute==null?'':clock(m.minute)+' ')+m.name)
+  const action=m.run?"parent.location.hash='#schedule?focus="+encodeURIComponent(m.run.schedule).replaceAll("'",'%27')+"'":'openMarker('+m.index+')'
+  return '<button class="'+(m.run?'':'deadline')+'" title="'+title+'" onclick="'+action+'">'+title+'</button>'
+ }).join('')+'</div>'
+}
+html+='<div class="ticks">'+Array.from({length:24},(_,i)=>'<span style="top:'+i*60+'px">'+clock(i*60)+'</span>').join('')+'</div>'
+for(let d of dates)html+='<div class="col" onclick="openEdit(-1,\''+d+'\',Math.floor(event.offsetY/15)*15)">'+blocks.map((b,i)=>b.date!==d?'':'<button onclick="event.stopPropagation();openEdit('+i+')" class="block '+(b.id?'':'fixed')+(b.b==null?' point':'')+'" style="top:'+b.a+'px;height:'+(b.b==null?44:b.b-b.a)+'px" title="'+esc(label(b)).replaceAll('"','&quot;')+' · '+when(b)+' · '+esc(taskText(b.id))+'">'+(b.b==null||b.b-b.a>=45?'<span>'+when(b)+'</span>':'')+'<b>'+((b.id?todo(b.id).done:b.done)?'✓ ':'')+esc(label(b))+'</b><span>'+(b.id?'To-do':'Event')+' · '+esc(taskText(b.id))+'</span></button>').join('')+'</div>'
+el('view').innerHTML=html+'</div></div><footer><button onclick="agent=!agent;draw()">'+(agent?'Hide':'Show')+' agent runs</button>'+(runError?'Schedule unavailable':'')+' Agent runs do not reserve your time.</footer>'
+if(!markers.length&&!blocks.some(b=>dates.includes(b.date)))el('notice').textContent='No personal time booked. Choose a slot or use Plan time in To Do List.';el('scroll').scrollTop=480}
+function pickItem(){repeatControls();const id=el('choice').value;el('relation').textContent=(id?'To-do · '+todo(id).name:'Event')+' · '+taskText(id)+(blocks[editing]?.note?' · “'+blocks[editing].note+'”':'');el('event').hidden=!!el('choice').value;el('warn').textContent=''}
+function openEdit(i,d,a,id=''){
+editing=i;let b=blocks[i];if(b){d=b.date;a=b.a;id=b.id||''}
+const r=series.find(x=>x.uid===b?.series)
+el('scopeRow').hidden=!r;el('scope').value='one';el('repeat').value=r?.repeat||'none'
+el('days').innerHTML=shortDays.map((name,j)=>'<label>'+name+'<input type="checkbox" value="'+j+'" '+((r?.days||[weekday(d)]).includes(j)?'checked':'')+'></label>').join('')
+el('title').textContent=b?(id?'Edit to-do time':'Edit event'):'Plan time'
+el('choice').innerHTML='<option value="">Event</option>'+todos.filter(t=>!t.done||t.id===id).map(t=>'<option value="'+t.id+'">'+t.id+' · '+esc(t.name)+'</option>').join('')
+el('choice').value=id;el('pick').hidden=!!b;el('name').value=b?.name||'';el('date').value=d;el('start').value=clock(a);el('end').value=b&&b.b==null?'':clock(b?.b??Math.min(a+60,1439));el('remove').hidden=!b;el('remove').textContent=id?'Remove time':'Delete event';pickItem();el('edit').showModal()}
+function removeBlock(){
+ const old=blocks[editing],r=series.find(x=>x.uid===old.series)
+ if(!r)blocks.splice(editing,1)
+ else if(el('scope').value==='all'){
+  if(!confirm('Delete all occurrences of this series?'))return
+  series=series.filter(x=>x!==r)
+ }else{r.skip.push(old.date);r.done=r.done.filter(d=>d!==old.date)}
+ el('edit').close();save()
+}
+function problem(b){
+if(b.b!=null&&b.b<=b.a)return 'End must follow start on the same day.'
+let clash=blocks.find((x,i)=>i!==editing&&!(x.series&&x.series===blocks[editing]?.series&&el('scope').value==='all')&&x.date===b.date&&x.a<(b.b??b.a+1)&&(x.b??x.a+1)>b.a)
+if(clash)return 'Overlaps '+label(clash)+' ('+when(clash)+'). Choose a different time.'
+let due=todo(b.id)?.due
+let deadline=todo(b.id)?.dueDate||today; if(due!=null&&(b.date>deadline||b.date===deadline&&(b.b??b.a)>due))return 'Past the deadline of '+fmt(deadline)+' at '+clock(due)+'. Choose an earlier slot.'
+return ''}
+el('form').onsubmit=async e=>{e.preventDefault();let b={done:blocks[editing]?.done,id:el('choice').value,name:el('name').value.trim(),note:blocks[editing]?.note,date:el('date').value,a:mins(el('start').value),b:el('end').value?mins(el('end').value):null}
+let err=!b.id&&!b.name?'Enter an event name.':problem(b);if(err){el('warn').textContent=err;return}
+if(!b.id&&!el('recurrence').hidden&&el('repeat').value==='custom'&&!el('days').querySelector('input:checked')){el('warn').textContent='Choose at least one day.';return}
+changeSeries(b);el('edit').close();day=b.date;tab=1;week=false;await save();if(el('scroll'))el('scroll').scrollTop=Math.max(0,b.a-140)}
+refreshDay()
+</script></html>

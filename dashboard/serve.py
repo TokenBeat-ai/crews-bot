@@ -23,10 +23,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('X-Dashboard-Token') != self.server.token:
             payload=json.dumps({'error':'Page session expired; reconnect before trying again','code':'stale_action_token','action_applied':False}).encode()
             self.send_response(403);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
-        if getattr(self.server,'plan_preview',False) and self.path not in {'/schedules','/refresh'}:
+        if getattr(self.server,'plan_preview',False) and self.path not in {'/my-day','/schedules','/refresh'}:
             self.send_error(403,'Read-only Dashboard preview')
             return
-        if self.path not in {'/schedules', '/agents', '/skills', '/materials', '/refresh', '/task-action', '/reply', '/review', '/chat-link', '/workspace-status', '/workspace-submit', '/workspace-sessions', '/workspace-control', '/workspace-stream','/master-state','/master-message','/master-confirm'} or not self.server.tasks_path or not self.server.workflows_path:
+        if self.path not in {'/my-day','/schedules', '/agents', '/skills', '/materials', '/refresh', '/task-action', '/reply', '/review', '/chat-link', '/workspace-status', '/workspace-submit', '/workspace-sessions', '/workspace-control', '/workspace-stream','/master-state','/master-message','/master-confirm'} or not self.server.tasks_path or not self.server.workflows_path:
             self.send_error(400, 'Explicit tasks and workflows configuration required'); return
         lock = self.server.tasks_path.with_suffix('.dashboard.lock')
         acquired = False
@@ -34,8 +34,19 @@ class Handler(BaseHTTPRequestHandler):
         ownership = None
         try:
             length = int(self.headers.get('Content-Length','0'))
-            if length < 0 or length > (3*1024*1024 if self.path in {'/review','/materials'} else 32768 if self.path in {'/workspace-submit','/reply','/master-message'} else 120000 if self.path=='/skills' else 10000): raise ValueError('Request too large')
+            if length < 0 or length > (3*1024*1024 if self.path in {'/my-day','/review','/materials'} else 32768 if self.path in {'/workspace-submit','/reply','/master-message'} else 120000 if self.path=='/skills' else 10000): raise ValueError('Request too large')
             body = json.loads(self.rfile.read(length) or '{}')
+            if self.path == '/my-day':
+                from my_day import store
+                path = self.server.dashboard_path
+                tasks = json.loads(self.server.tasks_path.read_text())['tasks']
+                result = store(path.with_suffix('.myday.sqlite'), body, tasks)
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                self.wfile.write(json.dumps(result).encode())
+                return
             if self.path == '/refresh' and getattr(self.server,'plan_preview',False):
                 # Only regenerate the isolated snapshot. Never trigger native sync or dispatch.
                 render(self.server.tasks_path, self.server.workflows_path, self.server.dashboard_path)

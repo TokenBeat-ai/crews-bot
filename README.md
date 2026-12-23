@@ -75,6 +75,12 @@ If a schedule has no chat, choose **Link a Chat** to add a local reference. **Re
 
 [Enable Schedule on your local dashboard](dashboard/SCHEDULES.md)
 
+## Plan your day
+
+Open **My Day** to see open Tasks alongside personal to-dos. Type a plan or use device dictation. Timed entries appear in Calendar. Recurring entries show the next open occurrence in the list and each occurrence on the calendar. Only request a Schedule when an agent should run at a specific time.
+
+[Personal planning](workflows/my-day/README.md) uses Hong Kong time and stores plans and undo history locally in a separate SQLite database. Keep that database private. Google Calendar import is not available.
+
 ## Understand token usage
 
 See how many tokens each Task uses across its linked Chats, alongside estimated cost. Compare tasks to understand where your token usage goes and which work consumes the most. **Details** shows input, cached input, non-cached input and output tokens, the model used, and estimated token cost.

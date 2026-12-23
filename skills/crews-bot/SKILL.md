@@ -1,9 +1,26 @@
 ---
 name: crews-bot
-description: Start the Crews Bot coordinator, load saved workflows and tasks, and open its local dashboard. Use when the user asks to use Crews Bot or resume its work.
+description: Start the Crews Bot coordinator, load saved workflows and tasks, and open its local dashboard. Use when the user asks to use Crews Bot, resume its work, or record personal plans in My Day.
 ---
 
 # Crews Bot
+
+## Calendar recurrence and Agent schedules
+
+Only create an Agent Schedule when the user explicitly asks the Agent to perform a specific action at a specified time or cadence. A meeting, personal reminder in a calendar, due date, or repeated event alone never authorizes a Heartbeat, Cron, background renewal or Agent task. If intent is unclear, ask before scheduling any Agent work. Keep the Calendar rule independent of any separately requested execution.
+
+Use the independent my-day skill for personal planning. Pass the user's title, start date, time, optional end and repeat pattern. It supports daily, weekdays, weekly, monthly and custom weekdays. Verify the rule and sample dates. Do not generate finite batches of events or create renewal jobs. No automation provider, Task or Chat is required.
+
+## Personal planning in My Day
+
+For explicit My Day capture, correction or undo, resolve the installed root from
+the installation.json beside this file, then resolve current from the root's
+installation.json. Read current/workflows/my-day/README.md and use
+current/dashboard/my_day.py with root/workspace/dashboard.html. Use a development
+preview only when explicitly requested. Host dictation
+and typed requests share this entry. This does not start or resume a coordinator,
+install a new release, or authorize task execution. If the workflow is missing,
+report that the selected version lacks My Day rather than changing installations.
 
 ## Resolve the coordinator before naming or opening
 
