@@ -1,0 +1,150 @@
+<style>
+#bulkBar,#bulkConfirm footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#bulkBar{position:sticky;top:8px;z-index:3;padding:10px 18px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+#bulkBar[hidden],#bulkSelect[hidden]{display:none!important}
+#bulkBar label{display:flex;align-items:center;gap:12px;cursor:pointer}
+#bulkBar input,#tasks .bulkCell input{box-sizing:border-box;flex:none;min-width:0;min-height:0;width:16px;height:16px;margin:0;padding:0;accent-color:var(--accent);cursor:pointer}
+#tasks .first-row .bulkCell{display:grid;grid-template-columns:16px minmax(0,1fr);column-gap:12px;align-items:center;cursor:pointer}
+#tasks .bulkCell input{grid-column:1;grid-row:1/3}
+#tasks .bulkCell>div{grid-column:2;min-width:0;overflow-wrap:anywhere}
+#tasks .bulkCell .first-meta{flex-wrap:wrap}
+#tasks .tasks:has(.bulkCell) .first-columns>:first-child{padding-left:28px}
+#bulkCount{flex:1}
+#bulkConfirm{width:min(460px,92vw);padding:22px;border:none;border-radius:14px;background:var(--surface);color:var(--ink)}
+#bulkConfirm::backdrop{background:#15151555}
+#bulkConfirm li{padding:8px 0;border-top:1px solid var(--line)}
+#bulkConfirm ul{list-style:none;padding:0}
+#bulkConfirm footer{justify-content:flex-end}
+#bulkBar button:last-child:enabled,#bulkConfirm button:last-child:enabled{background:var(--accent)!important;color:var(--surface)!important}
+@media(max-width:520px){#bulkBar{gap:8px}#bulkCount{min-width:calc(100% - 120px)}#bulkBar button{flex:1;padding-inline:6px}}
+</style>
+<div id="bulkBar" hidden><label><input type="checkbox">Select all</label><b id="bulkCount" aria-live="polite"></b><button>Cancel</button><button>Remove</button><button>Complete</button></div>
+<dialog id="bulkConfirm"><h2></h2><p></p><ul></ul><footer><button>Back</button><button></button></footer></dialog>
+<script>
+(()=>{
+ if(location.protocol==='file:')return
+ if(new URLSearchParams(location.search).get('view')==='cards')return
+ const root=el('tasks'),filters=el('search').closest('.filters'),start=text('button','Select')
+ start.id='bulkSelect'
+ const bar=el('bulkBar'),all=bar.querySelector('input'),dialog=el('bulkConfirm')
+ const [cancel,remove,complete]=bar.querySelectorAll('button'),[back,commit]=dialog.querySelectorAll('button')
+ filters.append(start);filters.after(bar)
+ window.addEventListener('DOMContentLoaded',()=>{if(window.schedulePreview)start.remove()})
+ const selected=new Set()
+ const status=el('sync-status')
+ let pending=false
+ window.addEventListener('hashchange',()=>{if(!pending){dialog.close();cancel.click()}})
+ const rows=()=>[...root.querySelectorAll('article.first-compact')]
+ function sync(){
+   const n=selected.size,total=rows().length
+   all.checked=n>0&&n===total
+   all.indeterminate=n>0&&n<total
+   all.disabled=start.disabled=!total
+   remove.disabled=complete.disabled=!n
+   el('bulkCount').textContent=n+' selected'
+ }
+ function decorate(){
+   if(dialog.open && dialog.dataset.revision!==data.tasks_revision && !pending){
+     dialog.close()
+     status.textContent='Tasks changed. Check your selection and confirm again.'
+   }
+   const list=rows(),visible=new Set(list.map(a=>a.dataset.taskId))
+   for(const id of selected)if(!visible.has(id))selected.delete(id)
+   for(const a of list){
+     const cell=a.querySelector('.first-row>div'),id=a.dataset.taskId
+     if(bar.hidden||cell.classList.contains('bulkCell'))continue
+     const check=document.createElement('input')
+     check.type='checkbox';check.checked=selected.has(id)
+     check.setAttribute('aria-label','Select '+cell.querySelector('.first-name').textContent)
+     check.onchange=()=>{if(check.checked)selected.add(id);else selected.delete(id);sync()}
+     cell.onclick=e=>{if(e.target!==check)check.click()}
+     cell.classList.add('bulkCell');cell.prepend(check)
+   }
+   sync()
+ }
+ new MutationObserver(decorate).observe(root,{childList:true,subtree:true})
+ start.onclick=()=>{start.hidden=true;bar.hidden=false;decorate()}
+ cancel.onclick=()=>{
+   selected.clear();bar.hidden=true;start.hidden=false
+   for(const cell of root.querySelectorAll('.bulkCell')){
+     cell.querySelector('input').remove();cell.classList.remove('bulkCell');if(!cell.className)cell.removeAttribute('class');cell.onclick=null
+   }
+   sync()
+ }
+ all.onchange=()=>{
+   selected.clear()
+   for(const a of rows()){
+     a.querySelector('.bulkCell input').checked=all.checked
+     if(all.checked)selected.add(a.dataset.taskId)
+   }
+   sync()
+ }
+ for(const id of ['search','type','filter','view'])el(id).addEventListener(id==='search'?'input':'change',()=>{selected.clear();dialog.close()})
+ function reason(t){
+   if(t.main_status==='done'||t.review_view?.acceptance)return 'Already completed'
+   if(t.main_status==='running')return 'Running'
+   return t.review_view?.human_ready?'':t.review_view?.human_reason||'Not ready for review'
+ }
+ function preview(isComplete){
+   const verb=isComplete?'Complete':'Remove',list=dialog.querySelector('ul'),eligible=new Set()
+   list.replaceChildren()
+   for(const t of tasks.filter(t=>selected.has(t.id))){
+     const skip=isComplete?reason(t):''
+     if(!skip)eligible.add(t.id)
+     const label=skip?'Skip · '+skip:!isComplete&&t.main_status==='running'?'Remove · work continues':verb
+     list.append(text('li',t.id+' · '+t.title+' — '+label))
+   }
+   dialog.querySelector('h2').textContent=verb+' '+eligible.size+' of '+selected.size+' selected?'
+   dialog.querySelector('p').textContent=isComplete?'Confirm you have checked each result marked Complete.':'Remove from dashboard only. Work continues and outputs are kept.'
+   commit.textContent=verb+' '+eligible.size;commit.disabled=!eligible.size
+   const revision=data.tasks_revision
+   dialog.dataset.revision=revision
+   const total=selected.size
+   const items=tasks.filter(t=>eligible.has(t.id)).map(t=>({id:t.id,basis:t.review_view?.basis}))
+   commit.onclick=async()=>{
+     if(pending||checking||!dialog.open||!items.length)return
+     pending=checking=true
+     commit.disabled=back.disabled=true
+     dialog.oncancel=e=>e.preventDefault()
+     let result
+     try{
+       const response=await fetch('/bulk-tasks',{method:'POST',
+         headers:{'Content-Type':'application/json','X-Dashboard-Token':'__ACTION_TOKEN__'},
+         body:JSON.stringify({action:isComplete?'complete':'remove',revision,items})})
+       result=await response.json()
+       if(!response.ok)throw Error(result.error||'Action rejected')
+     }catch(error){
+       status.textContent=(result?.error||'Result unknown.')+' Refresh and check tasks before retrying.'
+     }finally{
+       dialog.close()
+       dialog.oncancel=null
+       back.disabled=false
+       cancel.click()
+       try{await updateSnapshot()}catch{if(result?.applied)result.refresh_error=true;else status.textContent+=' Reload the dashboard.'}
+       pending=checking=false
+     }
+     if(!result?.applied)return
+     const failed=Object.keys(result.failed)
+     const skipped=total-result.applied.length-failed.length
+     status.textContent=result.applied.length+(isComplete?' completed':' removed')+' · '+skipped+' skipped · '+failed.length+' failed'
+     for(const [id,msg] of Object.entries({...result.skipped,...result.failed}))status.append(text('span',' · '+id+': '+msg))
+     if(result.refresh_error){status.append(' · Refresh the dashboard to see changes.');return}
+     if(failed.length){
+       const retry=text('button','Retry failed')
+       status.append(retry)
+       retry.onclick=()=>{
+         cancel.click()
+         for(const row of rows())if(failed.includes(row.dataset.taskId))selected.add(row.dataset.taskId)
+         retry.remove()
+         if(selected.size){start.click();preview(isComplete)}
+       }
+     }
+   }
+   dialog.showModal()
+ }
+ back.onclick=()=>dialog.close()
+ remove.onclick=()=>preview(false)
+ complete.onclick=()=>preview(true)
+ decorate()
+})()
+</script>

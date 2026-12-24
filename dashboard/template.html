@@ -219,11 +219,18 @@ function appendReview(details,t){
 
 async function updateSnapshot(){
  const response=await fetch('/snapshot',{cache:'no-store'});if(!response.ok)return;const next=await response.json();
- const open=new Set([...document.querySelectorAll('article[data-task-id]')].filter(a=>(a.querySelector('details')?.open||a.querySelector('[data-task-details]')?.hidden===false)).map(a=>a.dataset.taskId));
+ // Only the outer task disclosure owns expansion. Nested reviews and Usage have independent state.
+ const open=new Set([...el('tasks').querySelectorAll('article[data-task-id]')].filter(a=>{
+   const panel=a.querySelector(':scope > [data-task-details]');
+   return panel ? !panel.hidden : a.querySelector(':scope > details:not(.schedule-count)')?.open;
+ }).map(a=>a.dataset.taskId));
  const focus=document.activeElement?.dataset.replyTask;const selection=focus?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;const y=scrollY;
  data=next;tasks=data.tasks.map((t,i)=>({...t,_index:i}));render();renderUsage();
  if(typeof renderStatistics==='function'&&!el('usage-statistics').hidden)renderStatistics();
- document.querySelectorAll('article[data-task-id]').forEach(a=>{if(open.has(a.dataset.taskId)&&a.querySelector('details'))a.querySelector('details').open=true});
+ el('tasks').querySelectorAll('article[data-task-id]').forEach(a=>{
+   const outer=a.querySelector(':scope > details:not(.schedule-count)');
+   if(outer&&open.has(a.dataset.taskId))outer.open=true;
+ });
  for(const stat of el('stats').children){const count=tasks.filter(t=>t.main_status===stat.dataset.status).length;stat.querySelector('b').textContent=count}
  el('updated').textContent='Dashboard refreshed: '+formatDateTime(data.snapshot_generated_at||data.updated_at);
  await new Promise(resolve=>requestAnimationFrame(resolve));

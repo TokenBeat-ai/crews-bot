@@ -65,9 +65,9 @@ def save_artifact(w,tid,attempt,name,payload):
     return {'name':name,'path':rel,'sha256':digest(payload),'size':len(payload),'version':attempt}
 
 
-def accept(w,t,reviewer,note,kind,review_request=None):
+def accept(w,t,reviewer,note,kind,review_request=None,*,activity_refreshed=False):
     from chat_activity import running_links
-    if running_links(t,w,refresh=True):raise ValueError('A linked Chat is Running. Acceptance is temporarily unavailable.')
+    if running_links(t,w,refresh=not activity_refreshed):raise ValueError('A linked Chat is Running. Acceptance is temporarily unavailable.')
     if kind=='human':human_ready(w,t)
     else:ready(w,t)
     if not note.strip() or not reviewer.strip():raise ValueError('Reviewer and acceptance evidence are required')

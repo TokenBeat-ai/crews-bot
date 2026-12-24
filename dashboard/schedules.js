@@ -66,7 +66,7 @@
    el('filter').value=el('type').value='all';el('search').value='';render();
    location.hash='#progress';switchPage();
    const a=[...el('tasks').querySelectorAll('[data-task-id]')].find(x=>x.dataset.taskId===id);
-   if(a){const d=a.querySelector('details');if(d)d.open=true;a.scrollIntoView({block:'center'})}
+   if(a)requestAnimationFrame(()=>a.scrollIntoView({block:'center'}))
  }
  function linkedChat(r,cid=r.chat){
    const line=text('div','','controls');

@@ -26,7 +26,7 @@ class Handler(BaseHTTPRequestHandler):
         if getattr(self.server,'plan_preview',False) and self.path not in {'/my-day','/schedules','/refresh'}:
             self.send_error(403,'Read-only Dashboard preview')
             return
-        if self.path not in {'/my-day','/schedules', '/agents', '/skills', '/materials', '/refresh', '/task-action', '/reply', '/review', '/chat-link', '/workspace-status', '/workspace-submit', '/workspace-sessions', '/workspace-control', '/workspace-stream','/master-state','/master-message','/master-confirm'} or not self.server.tasks_path or not self.server.workflows_path:
+        if self.path not in {'/my-day','/schedules', '/agents', '/skills', '/materials', '/refresh', '/bulk-tasks', '/task-action', '/reply', '/review', '/chat-link', '/workspace-status', '/workspace-submit', '/workspace-sessions', '/workspace-control', '/workspace-stream','/master-state','/master-message','/master-confirm'} or not self.server.tasks_path or not self.server.workflows_path:
             self.send_error(400, 'Explicit tasks and workflows configuration required'); return
         lock = self.server.tasks_path.with_suffix('.dashboard.lock')
         acquired = False
@@ -34,7 +34,7 @@ class Handler(BaseHTTPRequestHandler):
         ownership = None
         try:
             length = int(self.headers.get('Content-Length','0'))
-            if length < 0 or length > (3*1024*1024 if self.path in {'/my-day','/review','/materials'} else 32768 if self.path in {'/workspace-submit','/reply','/master-message'} else 120000 if self.path=='/skills' else 10000): raise ValueError('Request too large')
+            if length < 0 or length > (3*1024*1024 if self.path in {'/my-day','/review','/materials','/bulk-tasks'} else 32768 if self.path in {'/workspace-submit','/reply','/master-message'} else 120000 if self.path=='/skills' else 10000): raise ValueError('Request too large')
             body = json.loads(self.rfile.read(length) or '{}')
             if self.path == '/my-day':
                 from my_day import store
@@ -108,6 +108,18 @@ class Handler(BaseHTTPRequestHandler):
                     render(self.server.tasks_path,self.server.workflows_path,self.server.dashboard_path)
                     if self.server.worker:self.server.worker.wake.set()
                 self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps(result).encode());return
+            if self.path == '/bulk-tasks':
+                from bulk_tasks import apply_selection
+                result = apply_selection(self.server.tasks_path, body)
+                try:
+                    render(self.server.tasks_path, self.server.workflows_path, self.server.dashboard_path)
+                except Exception:
+                    result['refresh_error'] = True
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps(result).encode())
+                return
             if self.path=='/review':
                 if (getattr(self.server,'independent_workspace',False) or getattr(self.server,'workspace_runtime','codex')=='mock') and body.get('action') in {'request_review','policy'}:raise ValueError('Background model review has no confirmed subscription route in this client; use human review')
                 from task_review import action
