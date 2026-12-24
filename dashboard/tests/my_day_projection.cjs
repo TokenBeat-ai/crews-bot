@@ -42,3 +42,45 @@ assert(el('view').innerHTML.includes('Dec 28, 2026 – Jan 3, 2027'))
 series[0].skip.push(today);draw()
 assert.equal(agenda().events[0].b.date,'2026-12-25')
 `)
+eval(source.slice(0,source.lastIndexOf('refreshDay()'))+`
+day=today='2026-12-28'
+todos=[{id:'one',name:'First unscheduled'},{id:'two',name:'Next unscheduled'},
+ {id:'three',name:'Manual'},{id:'four',name:'Linked',task:'A',status:'In review'},
+ {id:'five',name:'Timed deadline',dueDate:today,due:630},{id:'six',name:'Date only',plannedDate:today}]
+blocks=[{id:'three',date:today,a:540,b:585},{id:'',name:'Tomorrow',date:add(today,1),a:900,b:930}]
+runs=[{title:'Review',schedule:'w',at:Date.parse(today+'T09:00:00+08:00'),next:true,rule:'FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0',tasks:['A']},
+ {title:'Agent job',schedule:'m',at:Date.parse(today+'T12:00:00+08:00'),next:true,rule:'FREQ=MONTHLY;BYMONTHDAY=28;BYHOUR=12',tasks:[]}]
+draw()
+const list=el('view').innerHTML
+assert(list.includes('aria-label="Schedule"'))
+assert(!list.includes('Plan time'))
+for(const [i,name] of ['Manual','Linked','Timed deadline','Agent job','Date only','Tomorrow','First unscheduled','Next unscheduled'].entries())
+ assert(list.includes('<span>'+(i+1)+'.</span>'+name),name)
+assert(list.includes('Agent run</small>Today<br>09:00'))
+assert.equal((list.match(/class="todoRow"/g)||[]).length,8)
+runs.push({title:'Previous run',schedule:'w',at:Date.parse(today+'T06:00:00+08:00'),tasks:['A']})
+draw()
+assert(!el('view').innerHTML.includes('Previous run'))
+assert.equal(agenda().linked.get('four').length,1)
+const original=JSON.stringify(snapshot())
+for(const mode of [true,false]){
+ tab=1;week=mode;draw()
+ const [head,grid]=el('view').innerHTML.split('class="ticks"')
+ assert(head.includes('Date only')&&!head.includes('Timed deadline')&&!head.includes('Review'))
+ assert(grid.includes('Due · 10:30 Timed deadline'))
+ assert(grid.includes('Schedule · 09:00 Review'))
+ assert(grid.includes('top:540px')&&grid.includes('width:calc(50% - 4px)'))
+ assert(grid.includes('Schedule · 12:00 Agent job'))
+ agent=false;draw()
+ assert(!el('view').innerHTML.includes('09:00 Review'))
+ assert(el('view').innerHTML.includes('Timed deadline'))
+ agent=true
+}
+day='2027-01-04';draw()
+assert(el('view').innerHTML.includes('09:00 Review (estimated)'))
+day='2027-01-28';draw()
+assert(el('view').innerHTML.includes('12:00 Agent job (estimated)'))
+assert.equal(JSON.stringify(snapshot()),original)
+week=true;day=today;draw()
+assert(el('view').innerHTML.includes('Dec 28, 2026 – Jan 3, 2027'))
+`)

@@ -285,8 +285,13 @@ window.myDayRuns=async()=>{
  const runs=result.items.filter(x=>Number.isFinite(x.at));
  for(const r of result.rows){
    if(r.status!=='ACTIVE'||!Number.isFinite(r.next_run_at))continue;
-   if(!runs.some(x=>x.schedule===r.id&&x.at===r.next_run_at))
-     runs.push({schedule:r.id,title:r.name,at:r.next_run_at,tasks:r.via||[]});
+   let next=runs.find(x=>x.schedule===r.id&&x.at===r.next_run_at);
+   if(!next){
+     next={schedule:r.id,title:r.name,at:r.next_run_at,tasks:r.via||[]};
+     runs.push(next);
+   }
+   next.rule=r.rrule;
+   next.next=true;
  }
  return runs.sort((a,b)=>a.at-b.at);
 };
