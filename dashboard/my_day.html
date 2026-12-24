@@ -58,7 +58,6 @@ main,body:has(.todoList) main{padding:0 2px 40px;max-width:none}
 .signals{position:sticky;top:42px;z-index:2;padding:3px;min-width:0;background:#faf9f6;border-bottom:1px solid var(--line)}
 .signals button{display:block;text-align:left;width:100%;padding:3px 5px;margin:2px 0;font-size:11px;line-height:16px;background:#ebeff7;color:#384f71;border:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .signals button.deadline{background:#fff1df;color:#883d19}
-.todoRow .scheduleNote{display:block;font-size:12px;color:#455678;overflow-wrap:anywhere}
 .todoRow .subject{min-width:0}
 #days{display:flex;gap:9px;flex-wrap:wrap}#days[hidden]{display:none}#days input{accent-color:#963b16}
 #edit{max-height:92vh;overflow:auto;margin:auto}#edit [hidden]{display:none!important}
@@ -74,6 +73,12 @@ main,body:has(.todoList) main{padding:0 2px 40px;max-width:none}
 .listColumns:not(:has(button:hover)) button:focus-visible+span,.listColumns button:hover+span,.listColumns [role=tooltip]:hover{visibility:visible;opacity:1}
 .listColumns.dismissed [role=tooltip]{display:none}
 @media(max-width:760px){.todoRow.listColumns{display:flex;flex-wrap:wrap;gap:4px 14px;padding-inline:10px}.listColumns button+span[role=tooltip]{left:3%;right:auto}}
+.timing .agentTime,.agentTime small{color:#245fa1}
+.agentTime small{display:block;font-size:11px}
+.block.signal{height:36px;border-left-color:#377acc;background:#eaf3ff;color:#164f93;border-top:1px dashed currentColor}
+.block.signal.due{border-left-color:#c8651a;background:#fff0df;color:#934009}
+.block.signal.estimate{background:white;outline:1px dashed #7297c7;outline-offset:-1px}
+.block.signal span{font-weight:600}
 </style>
 <main><div class="row"><h1>My Day</h1><nav><small>Saved locally · HKT</small><button id="undo" onclick="restore()">Undo</button></nav></div><nav id="tabs"></nav><form id="capture"><textarea id="input" rows="1" maxlength="2000" aria-label="Describe your day" placeholder="Type or dictate a plan, a deadline or a change…" required></textarea><button id="speak" type="button">Dictate</button><button type="submit">Add to My Day</button></form>
 <small id="speechHint">Use system dictation or type in Chinese or English. Enter to add · Shift + Enter for a new line.</small>
@@ -272,7 +277,7 @@ function agenda(){
    const stamp=new Date(r.at+28800000)
    const entry={date:iso(stamp),minute:stamp.getUTCHours()*60+stamp.getUTCMinutes(),name:r.title,kind:'Schedule',run:r}
    markers.push(entry)
-   if(r.done)continue
+   if(r.done||(!r.next&&runs.some(x=>x.schedule===r.schedule&&x.next&&!x.done)))continue
    const existing=todos.filter(t=>t.task&&!t.done&&r.tasks?.includes(t.task))
    if(existing.length){
      for(const t of existing){
@@ -297,8 +302,8 @@ function openMarker(i){
 function listColumns(section){
  const fields=[
   ['To Do','To Do','Numbers show list order. Check a to-do to complete it in My Day. For repeats, only that occurrence is completed. Linked Tasks stay open.'],
-  ['Details','Details','Event shows a calendar entry and how often it repeats. No task means no linked Task. A Task ID shows its current status. In progress means underway. In review means awaiting review. Schedule marks an Agent run.'],
-  ['Date & time','Date & time','HKT. Repeats show the first unfinished occurrence from today onward, even after its start time. Calendar shows each occurrence. Due = deadline. Plan time = add a slot. Schedule = next run.'],
+  ['Details','Details','Event shows a calendar entry and how often it repeats. No task means no linked Task. A Task ID shows its current status. In progress means underway. In review means awaiting review. Agent Schedule shows when the agent runs.'],
+  ['Schedule','Schedule','HKT. Earliest times first. Repeats show the first unfinished occurrence from today onward. Schedule reserves personal time only. Agent runs and deadlines are separate markers.'],
   ['•••','More','Edit one occurrence or the whole series. For a to-do, open its available actions.']
  ]
  return `<div class="todoRow listColumns" onkeydown="if(event.key==='Escape')this.classList.add('dismissed')">`+fields.map(([label,name,help],i)=>{
@@ -318,26 +323,103 @@ function eventRow({b,i,count},n){
  <button class="more" aria-label="Edit occurrence" onclick="openEdit(${i})">···</button></div>`
 }
 function runRow(m,n){
- return `<div class="todoRow"><span aria-hidden="true">↻</span><button class="subject" onclick="parent.location.hash='#schedule?focus=${encodeURIComponent(m.run.schedule).replaceAll("'",'%27')}'"><span>${n+1}.</span>${esc(m.name)}</button><span class="linkState">Schedule</span><div class="timing"><button onclick="showDay('${m.date}')">${dayText(m.date)}<br>${clock(m.minute)}</button></div></div>`
+ return `<div class="todoRow"><span aria-hidden="true">↻</span><button class="subject" onclick="parent.location.hash='#schedule?focus=${encodeURIComponent(m.run.schedule).replaceAll("'",'%27')}'"><span>${n+1}.</span>${esc(m.name)}</button><span class="linkState">Agent Schedule</span><div class="timing"><button onclick="showDay('${m.date}',${m.minute})">${dayText(m.date)}<br>${clock(m.minute)}</button></div></div>`
 }
 const open=todos.filter(t=>!t.done),closed=todos.filter(t=>t.done)
-function row(t,n){
-const i=todos.indexOf(t),bs=blocks.filter(b=>b.id===t.id).sort((a,b)=>a.date.localeCompare(b.date)||a.a-b.a),expanded=expandedId===t.id
+const stamp=(date,minute)=>date+'T'+clock(minute??1440)
+function slots(t){
+ const times=blocks.filter(b=>b.id===t.id).map(b=>({key:stamp(b.date,b.a),b}))
+ for(const m of linked.get(t.id)||[])times.push({key:stamp(m.date,m.minute),m})
+ if(t.dueDate)times.push({key:stamp(t.dueDate,t.due),due:true})
+ if(t.plannedDate&&!times.some(x=>x.b?.date===t.plannedDate)&&t.plannedDate!==t.dueDate)
+   times.push({key:stamp(t.plannedDate),planned:true})
+ return times.sort((a,b)=>a.key.localeCompare(b.key))
+}
+const ordered=[
+ ...pending.map(x=>({key:stamp(x.b.date,x.b.a),render:n=>eventRow(x,n)})),
+ ...standalone.map(m=>({key:stamp(m.date,m.minute),render:n=>runRow(m,n)})),
+ ...open.map(t=>{
+   const times=slots(t)
+   return {key:times[0]?.key||'z',render:n=>row(t,n,times)}
+ })
+].sort((a,b)=>a.key.localeCompare(b.key))
+function row(t,n,times=[]){
+const i=todos.indexOf(t),expanded=expandedId===t.id
 const dateLabel=d=>d===today?'Today':fmt(d)
-const timeLink=b=>`<button title="Open Calendar" onclick="showDay('${b.date}')">${dayText(b.date)}<br>${when(b)}</button>`
-const plan=`<button onclick="openEdit(-1,todos[${i}].plannedDate||todos[${i}].dueDate||today,${t.due===720?540:780},'${t.id}')">${bs.length?'Add time':'Plan time'}</button>`
+const timeLink=b=>`<button title="Open Calendar" onclick="showDay('${b.date}',${b.a})">${dayText(b.date)}<br>${when(b)}</button>`
+const plan=`<button onclick="openEdit(-1,todos[${i}].plannedDate||todos[${i}].dueDate||today,${t.due===720?540:780},'${t.id}')">Schedule</button>`
 return `<div class="todoRow">
 <input type="checkbox" aria-label="Complete ${esc(t.name)}" ${t.done?'checked':''} onchange="update(${i},'done')">
-<button class="subject ${t.done?'done':''}" aria-expanded="${expanded}" onclick="toggleRow('${t.id}')"><span>${n+1}.</span>${esc(t.name)}${(linked.get(t.id)||[]).map(m=>'<small class="scheduleNote">Schedule · '+dayText(m.date)+' '+clock(m.minute)+'</small>').join('')}</button>
-${t.task?`<button class="linkState linked" onclick="parent.myDayTask(todos[${i}].source)">${esc(taskText(t.id))}<small>${esc(t.status)}</small></button>`:'<span class="linkState">No task</span>'}<div class="timing">${t.done?'Completed':(bs.length?bs.map(timeLink).join(''):'')+(t.plannedDate?'<span>'+dateLabel(t.plannedDate)+'</span>':'')+(t.dueDate?'<span>Due '+dateLabel(t.dueDate||today)+(t.due!=null?'<br>'+clock(t.due):'')+'</span>':bs.length?'':plan)}</div>
+<button class="subject ${t.done?'done':''}" aria-expanded="${expanded}" onclick="toggleRow('${t.id}')"><span>${n+1}.</span>${esc(t.name)}</button>
+${t.task?`<button class="linkState linked" onclick="parent.myDayTask(todos[${i}].source)">${esc(taskText(t.id))}<small>${esc(t.status)}</small></button>`:'<span class="linkState">No task</span>'}<div class="timing">${t.done?'Completed':times.map(({b,m,due})=>{
+ if(b)return timeLink(b)
+ if(m)return `<button class="agentTime" title="${esc(m.name)}" onclick="showDay('${m.date}',${m.minute})"><small>Agent run</small>${dayText(m.date)}<br>${clock(m.minute)}</button>`
+ if(due)return '<span>Due '+dateLabel(t.dueDate)+(t.due!=null?'<br>'+clock(t.due):'')+'</span>'
+ return '<span>'+dateLabel(t.plannedDate)+'</span>'
+}).join('')+(times.some(x=>x.m||x.b||x.due)?'':plan)}</div>
 <button class="more" aria-label="Options for ${esc(t.name)}" aria-expanded="${expanded}" onclick="toggleRow('${t.id}')">${expanded?'×':'···'}</button>
 ${expanded?`<div class="extra"><b>${t.id}</b><p>“${esc(t.note)}”</p>
-${!t.done&&(bs.length||t.dueDate)?plan:''}
-${!t.done&&n?'<button onclick="update('+i+',&quot;top&quot;)">Move to top</button>':''}
+${!t.done&&times.some(x=>x.m||x.b||x.due)?plan:''}
+${!t.done&&!times.length&&n>ordered.findIndex(x=>x.key==='z')?'<button onclick="update('+i+',&quot;top&quot;)">Move to top</button>':''}
 ${!t.source?'<button onclick="removeTodo('+i+')">Delete to-do</button>':'<button onclick="update('+i+',&quot;link&quot;)">'+(t.task?'Unlink task':'Relink task')+'</button>'}</div>`:''}</div>`}
 el('view').innerHTML=`<div class="listHeading">To Do List <small>· ${open.length+pending.length+standalone.length} open</small></div>
-${open.length+pending.length+standalone.length?'<div class="todoList">'+listColumns("open")+pending.map(eventRow).join('')+standalone.map((m,i)=>runRow(m,i+pending.length)).join('')+open.map((t,i)=>row(t,i+pending.length+standalone.length)).join('')+'</div>':'<p>All caught up.</p>'}
+${open.length+pending.length+standalone.length?'<div class="todoList">'+listColumns("open")+ordered.map((entry,n)=>entry.render(n)).join('')+'</div>':'<p>All caught up.</p>'}
 ${closed.length+past.length?'<details class="finished"><summary>Completed · '+(closed.length+past.length)+'</summary><div class="todoList">'+listColumns("closed")+past.map(eventRow).join('')+closed.map((t,i)=>row(t,i+past.length)).join('')+'</div></details>':''}`
+}
+// Only project simple rules. The scheduler's actual next timestamp always wins.
+function projectedRuns(markers,dates){
+ const result=[]
+ for(const m of markers){
+  if(!m.run?.next||!m.run.rule)continue
+  const r=Object.fromEntries(m.run.rule.replace(/^RRULE:/,'').split(';').map(x=>x.split('=')))
+  if(Object.keys(r).some(k=>!['FREQ','INTERVAL','BYDAY','BYMONTHDAY','BYHOUR','BYMINUTE','BYSECOND'].includes(k)))continue
+  if(!['DAILY','WEEKLY','MONTHLY'].includes(r.FREQ)||Number(r.INTERVAL||1)!==1)continue
+  if(r.BYMONTHDAY&&r.FREQ!=='MONTHLY'||r.BYDAY&&r.FREQ==='MONTHLY')continue
+  const hour=Number(r.BYHOUR??Math.floor(m.minute/60)),minute=Number(r.BYMINUTE??m.minute%60)
+  if(!Number.isInteger(hour)||hour<0||hour>23||!Number.isInteger(minute)||minute<0||minute>59)continue
+  for(const d of dates){
+   if(d<=m.date)continue
+   if(r.BYDAY&&!r.BYDAY.split(',').includes(['MO','TU','WE','TH','FR','SA','SU'][weekday(d)]))continue
+   if(r.FREQ==='WEEKLY'&&!r.BYDAY&&weekday(d)!==weekday(m.date))continue
+   if(r.FREQ==='MONTHLY'&&Number(d.slice(-2))!==Number(r.BYMONTHDAY||m.date.slice(-2)))continue
+   result.push({...m,date:d,minute:hour*60+minute,estimate:true})
+  }
+ }
+ return result
+}
+function timeline(d,markers){
+ const entries=[]
+ blocks.forEach((b,i)=>{
+  if(b.date!==d)return
+  const text=esc(label(b)),time=when(b),task=esc(taskText(b.id)),height=b.b==null?44:b.b-b.a
+  const done=b.id?todo(b.id).done:b.done
+  entries.push({start:b.a,height,style:(b.id?'':' fixed')+(b.b==null?' point':''),
+   action:'openEdit('+i+')',title:text+' · '+time+' · '+task,
+   body:(height>=44?'<span>'+time+'</span>':'')+'<b>'+(done?'✓ ':'')+text+'</b><span>'+(b.id?'To-do':'Event')+' · '+task+'</span>'})
+ })
+ for(const m of markers){
+  if(m.date!==d||m.minute==null)continue
+  const time=clock(m.minute),tag=m.run?(m.estimate?'Est. run':'Agent'):'Due'
+  const title=esc(m.kind+' · '+time+' '+m.name+(m.estimate?' (estimated)':''))
+  const action=m.run?"parent.location.hash='#schedule?focus="+encodeURIComponent(m.run.schedule).replaceAll("'",'%27')+"'":'openMarker('+m.index+')'
+  entries.push({start:m.minute,height:36,style:' signal'+(m.run?'':' due')+(m.estimate?' estimate':''),
+   title,action,body:'<span>'+time+' · '+tag+'</span><b>'+esc(m.name)+'</b>'})
+ }
+ // Give simultaneous markers separate lanes without reserving personal time.
+ const groups=[]
+ for(const e of entries.sort((a,b)=>a.start-b.start)){
+  let g=groups.at(-1)
+  if(!g||g.end<=e.start){g={end:0,ends:[],entries:[]};groups.push(g)}
+  const free=g.ends.findIndex(x=>x<=e.start)
+  e.lane=free<0?g.ends.length:free
+  g.ends[e.lane]=e.start+e.height
+  g.end=Math.max(g.end,g.ends[e.lane])
+  g.entries.push(e)
+ }
+ return groups.map(g=>g.entries.map(e=>{
+  const width=100/g.ends.length
+  return `<button class="block${e.style}" onclick="event.stopPropagation();${e.action}" title="${e.title}" style="top:${e.start}px;height:${e.height}px;left:calc(${width*e.lane}% + 2px);width:calc(${width}% - 4px)">${e.body}</button>`
+ }).join('')).join('')
 }
 function draw(msg=''){
 projectSeries()
@@ -345,28 +427,32 @@ el('notice').textContent=msg;el('undo').disabled=!canUndo
 el('tabs').innerHTML=['To Do List','Calendar'].map((t,i)=>'<button class="'+(tab===i?'on':'')+'" onclick="tab='+i+';draw()">'+t+'</button>').join('')
 if(!tab){renderList();return}
 let first=week?add(day,-((new Date(day).getUTCDay()+6)%7)):day,dates=Array.from({length:week?7:1},(_,i)=>add(first,i))
-let html='<div class="row"><nav><button onclick="day=today;draw()">Today</button><button aria-label="Previous" onclick="day=add(day,week?-7:-1);draw()">‹</button><button aria-label="Next" onclick="day=add(day,week?7:1);draw()">›</button><b>'+fmt(first)+(week?(first.slice(0,4)!==dates[6].slice(0,4)?', '+first.slice(0,4):'')+' – '+fmt(dates[6]):'')+', '+(week?dates[6]:first).slice(0,4)+'</b></nav><nav><button class="'+(!week?'on':'')+'" onclick="week=false;draw()">Day</button><button class="'+(week?'on':'')+'" onclick="week=true;draw()">Week</button><button class="on" onclick="openEdit(-1,day,780)">+ Add</button></nav></div><footer><span style="color:#513b84">■ Event · Meeting or appointment</span><span style="color:#174e42">■ To-do · Time reserved for work</span></footer><div class="sheet" id="scroll"><div class="'+(week?'week':'week day')+'" style="grid-template-columns:60px repeat('+dates.length+',1fr)"><div class="head">HKT</div>'
+let html='<div class="row"><nav><button onclick="day=today;draw()">Today</button><button aria-label="Previous" onclick="day=add(day,week?-7:-1);draw()">‹</button><button aria-label="Next" onclick="day=add(day,week?7:1);draw()">›</button><b>'+fmt(first)+(week?(first.slice(0,4)!==dates[6].slice(0,4)?', '+first.slice(0,4):'')+' – '+fmt(dates[6]):'')+', '+(week?dates[6]:first).slice(0,4)+'</b></nav><nav><button class="'+(!week?'on':'')+'" onclick="week=false;draw()">Day</button><button class="'+(week?'on':'')+'" onclick="week=true;draw()">Week</button><button class="on" onclick="openEdit(-1,day,780)">+ Add</button></nav></div><footer><span style="color:#513b84">■ Event · Meeting or appointment</span><span style="color:#174e42">■ To-do · Time reserved for work</span><span style="color:#164f93">◆ Agent run</span><span style="color:#934009">◆ Deadline</span></footer><div class="sheet" id="scroll"><div class="'+(week?'week':'week day')+'" style="grid-template-columns:60px repeat('+dates.length+',1fr)"><div class="head">HKT</div>'
 for(let d of dates)html+='<button class="head '+(d===today?'today':'')+'" onclick="showDay(\''+d+'\')">'+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(d).getUTCDay()]+' '+d.slice(-2)+'</button>'
-const markers=agenda().markers.filter(m=>dates.includes(m.date)&&(agent||!m.run))
-if(markers.length){
+const source=agenda().markers
+const markers=source.concat(agent?projectedRuns(source,dates):[]).filter(m=>dates.includes(m.date)&&(agent||!m.run))
+const notes=markers.filter(m=>m.minute==null)
+if(notes.length){
  html+='<div class="signals">Notes</div>'
- for(const d of dates)html+='<div class="signals">'+markers.filter(m=>m.date===d).map(m=>{
-  const title=esc(m.kind+' · '+(m.minute==null?'':clock(m.minute)+' ')+m.name)
-  const action=m.run?"parent.location.hash='#schedule?focus="+encodeURIComponent(m.run.schedule).replaceAll("'",'%27')+"'":'openMarker('+m.index+')'
-  return '<button class="'+(m.run?'':'deadline')+'" title="'+title+'" onclick="'+action+'">'+title+'</button>'
+ for(const d of dates)html+='<div class="signals">'+notes.filter(m=>m.date===d).map(m=>{
+  const title=esc(m.kind+' · '+m.name)
+  return '<button class="deadline" title="'+title+'" onclick="openMarker('+m.index+')">'+title+'</button>'
  }).join('')+'</div>'
 }
 html+='<div class="ticks">'+Array.from({length:24},(_,i)=>'<span style="top:'+i*60+'px">'+clock(i*60)+'</span>').join('')+'</div>'
-for(let d of dates)html+='<div class="col" onclick="openEdit(-1,\''+d+'\',Math.floor(event.offsetY/15)*15)">'+blocks.map((b,i)=>b.date!==d?'':'<button onclick="event.stopPropagation();openEdit('+i+')" class="block '+(b.id?'':'fixed')+(b.b==null?' point':'')+'" style="top:'+b.a+'px;height:'+(b.b==null?44:b.b-b.a)+'px" title="'+esc(label(b)).replaceAll('"','&quot;')+' · '+when(b)+' · '+esc(taskText(b.id))+'">'+(b.b==null||b.b-b.a>=45?'<span>'+when(b)+'</span>':'')+'<b>'+((b.id?todo(b.id).done:b.done)?'✓ ':'')+esc(label(b))+'</b><span>'+(b.id?'To-do':'Event')+' · '+esc(taskText(b.id))+'</span></button>').join('')+'</div>'
-el('view').innerHTML=html+'</div></div><footer><button onclick="agent=!agent;draw()">'+(agent?'Hide':'Show')+' agent runs</button>'+(runError?'Schedule unavailable':'')+' Agent runs do not reserve your time.</footer>'
-if(!markers.length&&!blocks.some(b=>dates.includes(b.date)))el('notice').textContent='No personal time booked. Choose a slot or use Plan time in To Do List.';el('scroll').scrollTop=480}
+for(let d of dates)html+='<div class="col" onclick="openEdit(-1,\''+d+'\',Math.floor(event.offsetY/15)*15)">'+timeline(d,markers)+'</div>'
+el('view').innerHTML=html+'</div></div><footer><button onclick="agent=!agent;draw()">'+(agent?'Hide':'Show')+' agent runs</button>'+(runError?'Schedule unavailable':'')+' Agent runs and deadlines do not reserve your time. Est. runs follow the repeat rule.</footer>'
+if(!markers.length&&!blocks.some(b=>dates.includes(b.date)))el('notice').textContent='No personal time booked. Choose a slot or use Schedule in To Do List.'
+const starts=markers.map(m=>m.minute).filter(x=>x!=null).concat(blocks.filter(b=>dates.includes(b.date)).map(b=>b.a))
+el('scroll').scrollTop=Math.max(0,Math.min(480,...starts.map(x=>x-45)))
+}
 function pickItem(){repeatControls();const id=el('choice').value;el('relation').textContent=(id?'To-do · '+todo(id).name:'Event')+' · '+taskText(id)+(blocks[editing]?.note?' · “'+blocks[editing].note+'”':'');el('event').hidden=!!el('choice').value;el('warn').textContent=''}
 function openEdit(i,d,a,id=''){
 editing=i;let b=blocks[i];if(b){d=b.date;a=b.a;id=b.id||''}
 const r=series.find(x=>x.uid===b?.series)
 el('scopeRow').hidden=!r;el('scope').value='one';el('repeat').value=r?.repeat||'none'
 el('days').innerHTML=shortDays.map((name,j)=>'<label>'+name+'<input type="checkbox" value="'+j+'" '+((r?.days||[weekday(d)]).includes(j)?'checked':'')+'></label>').join('')
-el('title').textContent=b?(id?'Edit to-do time':'Edit event'):'Plan time'
+el('title').textContent=b?(id?'Edit schedule':'Edit event'):'Schedule'
 el('choice').innerHTML='<option value="">Event</option>'+todos.filter(t=>!t.done||t.id===id).map(t=>'<option value="'+t.id+'">'+t.id+' · '+esc(t.name)+'</option>').join('')
 el('choice').value=id;el('pick').hidden=!!b;el('name').value=b?.name||'';el('date').value=d;el('start').value=clock(a);el('end').value=b&&b.b==null?'':clock(b?.b??Math.min(a+60,1439));el('remove').hidden=!b;el('remove').textContent=id?'Remove time':'Delete event';pickItem();el('edit').showModal()}
 function removeBlock(){
