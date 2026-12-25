@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from bulk_tasks import apply_selection
+from bulk_tasks import apply_selection, removal_revision
 from task_review import basis, accept
 
 
@@ -27,6 +27,32 @@ class BulkTasks(unittest.TestCase):
         self.raw = json.dumps(dict(tasks=self.tasks)).encode()
         self.path.write_bytes(self.raw)
         self.rev = hashlib.sha256(self.raw).hexdigest()
+
+    def selection(self):
+        return dict(action='remove', revision=self.rev, items=[
+            dict(id=t['id'], remove_revision=removal_revision(t)) for t in self.tasks[:2]])
+
+    def test_unrelated_observation_keeps_selection_valid(self):
+        body = self.selection()
+        self.tasks[3]['desktop_observation'] = {'observed_at': 'new'}
+        self.save()
+        self.assertEqual(apply_selection(self.path, body)['applied'], ['0','1'])
+        self.assertEqual(json.loads(self.path.read_text())['tasks'], self.tasks[2:])
+        self.assertEqual(self.path.with_suffix('.dashboard-backup.json').read_bytes(), self.raw)
+        with self.assertRaises(ValueError):
+            apply_selection(self.path, body)
+
+    def test_selected_change_blocks_entire_remove(self):
+        body = self.selection()
+        self.tasks[1]['status'] = 'running'
+        self.save()
+        with self.assertRaisesRegex(ValueError, 'Selected task changed'):
+            apply_selection(self.path, body)
+        self.assertEqual(self.path.read_bytes(), self.raw)
+        del body['items'][1]['remove_revision']
+        with self.assertRaises(ValueError):
+            apply_selection(self.path, body)
+        self.assertEqual(self.path.read_bytes(), self.raw)
 
     def test_complete(self):
         self.tasks[1]['task_revision'] = 2
