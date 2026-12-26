@@ -10,6 +10,8 @@
 #tasks .bulkCell .first-meta{flex-wrap:wrap}
 #tasks .tasks:has(.bulkCell) .first-columns>:first-child{padding-left:28px}
 #bulkCount{flex:1}
+#bulkFeedback{order:1;flex-basis:100%;overflow-wrap:anywhere}
+#bulkFeedback:empty{display:none}
 #bulkConfirm{width:min(460px,92vw);padding:22px;border:none;border-radius:14px;background:var(--surface);color:var(--ink)}
 #bulkConfirm::backdrop{background:#15151555}
 #bulkConfirm li{padding:8px 0;border-top:1px solid var(--line)}
@@ -18,7 +20,7 @@
 #bulkBar button:last-child:enabled,#bulkConfirm button:last-child:enabled{background:var(--accent)!important;color:var(--surface)!important}
 @media(max-width:520px){#bulkBar{gap:8px}#bulkCount{min-width:calc(100% - 120px)}#bulkBar button{flex:1;padding-inline:6px}}
 </style>
-<div id="bulkBar" hidden><label><input type="checkbox">Select all</label><b id="bulkCount" aria-live="polite"></b><button>Cancel</button><button>Remove</button><button>Complete</button></div>
+<div id="bulkBar" hidden><label><input type="checkbox">Select all</label><b id="bulkCount" aria-live="polite"></b><div id="bulkFeedback" role="alert"></div><button>Cancel</button><button>Remove</button><button>Complete</button></div>
 <dialog id="bulkConfirm"><h2></h2><p></p><ul></ul><footer><button>Back</button><button></button></footer></dialog>
 <script>
 (()=>{
@@ -32,7 +34,15 @@
  window.addEventListener('DOMContentLoaded',()=>{if(window.schedulePreview)start.remove()})
  const selected=new Set()
  const status=el('sync-status')
- let pending=false
+ const feedback=el('bulkFeedback')
+ let pending=false, changed=()=>false
+ function problem(message,isComplete){
+   feedback.replaceChildren(document.createTextNode(message+' '))
+   if(!selected.size)return
+   const retry=text('button','Retry')
+   retry.onclick=()=>{if(!pending&&selected.size)preview(isComplete)}
+   feedback.append(retry)
+ }
  window.addEventListener('hashchange',()=>{if(!pending){dialog.close();cancel.click()}})
  const rows=()=>[...root.querySelectorAll('article.first-compact')]
  function sync(){
@@ -44,12 +54,12 @@
    el('bulkCount').textContent=n+' selected'
  }
  function decorate(){
-   if(dialog.open && dialog.dataset.revision!==data.tasks_revision && !pending){
-     dialog.close()
-     status.textContent='Tasks changed. Check your selection and confirm again.'
-   }
    const list=rows(),visible=new Set(list.map(a=>a.dataset.taskId))
    for(const id of selected)if(!visible.has(id))selected.delete(id)
+   if(dialog.open&&!pending&&changed()){
+     dialog.close()
+     problem('Selected tasks changed. Review the updated selection.',dialog.dataset.action==='complete')
+   }
    for(const a of list){
      const cell=a.querySelector('.first-row>div'),id=a.dataset.taskId
      if(bar.hidden||cell.classList.contains('bulkCell'))continue
@@ -65,7 +75,7 @@
  new MutationObserver(decorate).observe(root,{childList:true,subtree:true})
  start.onclick=()=>{start.hidden=true;bar.hidden=false;decorate()}
  cancel.onclick=()=>{
-   selected.clear();bar.hidden=true;start.hidden=false
+   feedback.replaceChildren();selected.clear();bar.hidden=true;start.hidden=false
    for(const cell of root.querySelectorAll('.bulkCell')){
      cell.querySelector('input').remove();cell.classList.remove('bulkCell');if(!cell.className)cell.removeAttribute('class');cell.onclick=null
    }
@@ -79,7 +89,7 @@
    }
    sync()
  }
- for(const id of ['search','type','filter','view'])el(id).addEventListener(id==='search'?'input':'change',()=>{selected.clear();dialog.close()})
+ for(const id of ['search','type','filter','view'])el(id).addEventListener(id==='search'?'input':'change',()=>{feedback.replaceChildren();selected.clear();dialog.close()})
  function reason(t){
    if(t.main_status==='done'||t.review_view?.acceptance)return 'Already completed'
    if(t.main_status==='running')return 'Running'
@@ -98,30 +108,41 @@
    dialog.querySelector('p').textContent=isComplete?'Confirm you have checked each result marked Complete.':'Remove from dashboard only. Work continues and outputs are kept.'
    commit.textContent=verb+' '+eligible.size;commit.disabled=!eligible.size
    const revision=data.tasks_revision
-   dialog.dataset.revision=revision
+   feedback.replaceChildren()
+   dialog.dataset.action=isComplete?'complete':'remove'
+   const versions=new Map(tasks.filter(t=>selected.has(t.id)).map(t=>[t.id,t.remove_revision]))
+   changed=()=>versions.size!==selected.size||tasks.some(t=>versions.has(t.id)&&t.remove_revision!==versions.get(t.id))
    const total=selected.size
-   const items=tasks.filter(t=>eligible.has(t.id)).map(t=>({id:t.id,basis:t.review_view?.basis}))
+   const items=tasks.filter(t=>eligible.has(t.id)).map(t=>({id:t.id,basis:t.review_view?.basis,remove_revision:t.remove_revision}))
    commit.onclick=async()=>{
      if(pending||checking||!dialog.open||!items.length)return
      pending=checking=true
      commit.disabled=back.disabled=true
      dialog.oncancel=e=>e.preventDefault()
-     let result
+     let result,warning
      try{
        const response=await fetch('/bulk-tasks',{method:'POST',
          headers:{'Content-Type':'application/json','X-Dashboard-Token':'__ACTION_TOKEN__'},
          body:JSON.stringify({action:isComplete?'complete':'remove',revision,items})})
        result=await response.json()
        if(!response.ok)throw Error(result.error||'Action rejected')
-     }catch(error){
-       status.textContent=(result?.error||'Result unknown.')+' Refresh and check tasks before retrying.'
+     }catch{
+       const error=result?.error
+       warning=error==='task_not_found'?'A selected task is no longer available.':
+         error==='revision_conflict'||error==='concurrent_writer'?'Tasks changed. Review the selection again.':
+         error?.includes('File exists')?'Tasks are busy. Try again shortly.':
+         error||'Result unknown. Check the updated list before retrying.'
      }finally{
        dialog.close()
        dialog.oncancel=null
        back.disabled=false
-       cancel.click()
+       if(result?.applied)cancel.onclick()
        try{await updateSnapshot()}catch{if(result?.applied)result.refresh_error=true;else status.textContent+=' Reload the dashboard.'}
        pending=checking=false
+     }
+     if(warning){
+       if(!bar.hidden)problem(warning,isComplete)
+       return
      }
      if(!result?.applied)return
      const failed=Object.keys(result.failed)

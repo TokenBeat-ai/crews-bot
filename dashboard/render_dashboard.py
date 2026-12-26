@@ -91,6 +91,8 @@ def render(tasks_path, workflows_path, output, workspace_path=None):
             assert isinstance(task.get(key), str), key
     from coordinator_entry import view as coordinator_view
     data['coordinator_entry'] = coordinator_view(Path(workspace_path).resolve() if workspace_path else tasks_path.parent)
+    from bulk_tasks import removal_revision
+    removal_versions = {t['id']: removal_revision(t) for t in data['tasks']}
     original_tasks={t['id']:t for t in data['tasks']}
     data['tasks'] = [execution_display(t, Path(workspace_path).resolve() if workspace_path else tasks_path.parent) if 'execution' in t else t for t in data['tasks']]
     from sync_state import decorate
@@ -99,6 +101,7 @@ def render(tasks_path, workflows_path, output, workspace_path=None):
     decorate_reviews(data['tasks'], Path(workspace_path).resolve() if workspace_path else tasks_path.parent)
     data['workspace_id'] = hashlib.sha256(str(Path(workspace_path).resolve() if workspace_path else tasks_path.parent).encode()).hexdigest()[:20]
     for task in data['tasks']:
+        task['remove_revision'] = removal_versions[task['id']]
         task['main_status'] = main_status(task)
     workflows, workflow_scope = load_workflows(workflows_path)
     data['usage'] = load_saved(Path(workspace_path).resolve() if workspace_path else tasks_path.parent)

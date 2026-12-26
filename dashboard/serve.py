@@ -110,7 +110,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps(result).encode());return
             if self.path == '/bulk-tasks':
                 from bulk_tasks import apply_selection
-                result = apply_selection(self.server.tasks_path, body)
+                try:
+                    result = apply_selection(self.server.tasks_path, body)
+                except ValueError:
+                    # Supply a fresh snapshot for explicit reconfirmation after conflicts.
+                    render(self.server.tasks_path, self.server.workflows_path, self.server.dashboard_path)
+                    raise
                 try:
                     render(self.server.tasks_path, self.server.workflows_path, self.server.dashboard_path)
                 except Exception:
